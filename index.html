@@ -1235,7 +1235,7 @@
           var m4 = state.activeMesList.find(function (x) { return x.id === t.getAttribute("data-id"); });
           if (m4 && navigator.clipboard) {
             navigator.clipboard.writeText(
-              "BILAN MES — CONDUITE DE FORMATION SECOURISME\n" +
+              "BILAN MES  CONDUITE DE FORMATION SECOURISME\n" +
               "Scénario : " + m4.scenarioTitle + "\n" +
               "Équipe : " + ((m4.learners || []).join(", ") || "N/C") + "\n" +
               "Durée : " + fmt(elapsedMs(m4)) + "\n" +
