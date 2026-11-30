@@ -263,7 +263,7 @@
         return html;
       }
       function renderHistorique() {
-        var html = '<div class="page-head"><div><h1 class="page-title">Historique des MES</h1><p class="page-desc">Bilans archivés localement avec tops chronos et annotations.</p></div>' + (state.mesHistory.length > 0 ? '<button type="button" class="btn btn-primary" data-act="open-pdf-export-modal">Extraire la session en PDF</button>' : "") + '</div>';
+        var html = '<div class="page-head"><div><h1 class="page-title">Historique des MES</h1><p class="page-desc">Bilans archivés localement avec tops chronos et annotations.</p></div>' + (state.mesHistory.length > 0 ? '<div style="display:flex;flex-wrap:wrap;gap:8px;"><button type="button" class="btn btn-primary" data-act="open-pdf-export-modal">Extraire la session en PDF</button><button type="button" class="btn btn-danger" data-act="clear-hist">Effacer tout l’historique</button></div>' : "") + '</div>';
         if (!state.mesHistory.length) return html + '<div class="card"><p class="muted" style="margin:0;">Aucune mise en situation archivée.</p></div>';
         state.mesHistory.forEach(function (h) {
           var hasDetails = h.observations || h.actions || h.positives || h.improvements || h.debrief;
@@ -449,6 +449,7 @@
           if (h && navigator.clipboard) { navigator.clipboard.writeText("BILAN MES — " + h.scenarioTitle + " (" + (h.duration || "00:00") + ")\nApprenant(s) : " + ((h.learners || []).join(", ") || "N/C") + "\nActions & Tops Chronos :\n" + (h.actions || "-") + "\nObservations : " + (h.observations || "-") + "\nPoints positifs : " + (h.positives || "-") + "\nPoints à reprendre : " + (h.improvements || "-") + "\nDébriefing : " + (h.debrief || "-")); toast("Bilan copié"); }
         }
         else if (act === "del-hist") { state.mesHistory = state.mesHistory.filter(function (x) { return x.id !== t.getAttribute("data-id"); }); saveState(); render(); }
+        else if (act === "clear-hist") { if (window.confirm("Effacer tout l’historique des MES archivées ? Cette action est irréversible.")) { state.mesHistory = []; saveState(); render(); toast("Historique effacé"); } }
         else if (act === "sc-tops-all") { var sAll = document.getElementById("sc-tops-list"); if (sAll) sAll.querySelectorAll(".sc-top-chk").forEach(function (c) { c.checked = true; }); }
         else if (act === "sc-tops-none") { var sNone = document.getElementById("sc-tops-list"); if (sNone) sNone.querySelectorAll(".sc-top-chk").forEach(function (c) { c.checked = false; }); }
         else if (act === "sc-add-inline-top") {
@@ -471,3 +472,4 @@
   </script>
 </body>
 </html>
+```[cite: 23]
