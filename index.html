@@ -392,6 +392,38 @@
       pointer-events: none;
     }
     .hidden { display: none !important; }
+    .recap-block {
+      background: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      margin-bottom: 9px;
+    }
+    .recap-label {
+      font-size: 11px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--gold);
+      margin-bottom: 4px;
+    }
+    .recap-text {
+      font-size: 13.5px;
+      color: var(--text);
+      white-space: pre-wrap;
+      line-height: 1.45;
+    }
+    .hist-detail-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 7px;
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+    }
+    @media (min-width: 640px) {
+      .hist-detail-grid { grid-template-columns: repeat(2, 1fr); }
+    }
   </style>
 </head>
 <body>
@@ -748,7 +780,7 @@
 
           '  <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:6px;">' +
           '    <button type="button" class="btn btn-primary" data-act="copy-mes" data-id="' + esc(sel.id) + '">Copier le bilan</button>' +
-          '    <button type="button" class="btn btn-success" data-act="archive-mes" data-id="' + esc(sel.id) + '">Clôturer & Archiver</button>' +
+          '    <button type="button" class="btn btn-success" data-act="close-mes-recap" data-id="' + esc(sel.id) + '">Clôturer la MES</button>' +
           '    <button type="button" class="btn btn-danger btn-sm" data-act="del-mes" data-id="' + esc(sel.id) + '">Supprimer</button>' +
           "  </div>" +
           "</div>";
@@ -764,8 +796,11 @@
           '<div class="page-head">' +
           "  <div>" +
           '    <h1 class="page-title">Historique des MES</h1>' +
-          '    <p class="page-desc">Bilans archivés localement sur votre appareil.</p>' +
+          '    <p class="page-desc">Bilans archivés localement sur votre appareil avec tops chronos et annotations.</p>' +
           "  </div>" +
+          (state.mesHistory.length > 0
+            ? '<button type="button" class="btn btn-primary" data-act="open-pdf-export-modal">Extraire la session en PDF</button>'
+            : "") +
           "</div>";
 
         if (!state.mesHistory.length) {
@@ -773,19 +808,39 @@
         }
 
         state.mesHistory.forEach(function (h) {
+          var hasDetails = h.observations || h.actions || h.positives || h.improvements || h.debrief;
           html +=
             '<div class="card">' +
-            '  <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start;">' +
+            '  <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start;flex-wrap:wrap;">' +
             "    <div>" +
-            "      <strong>" + esc(h.scenarioTitle) + "</strong> (" + esc(h.duration) + ")" +
-            '      <div class="muted">' + esc((h.learners || []).join(", ")) + " • " + esc(h.archivedAt) + "</div>" +
+            (h.format ? '<span class="sector-pill" style="margin-right:6px;">' + esc(h.format) + "</span>" : "") +
+            "      <strong>" + esc(h.scenarioTitle) + "</strong> (" + esc(h.duration || "00:00") + ")" +
+            '      <div class="muted" style="margin-top:3px;">Apprenant(s) : <strong>' + esc((h.learners || []).join(", ") || "Non précisé") + "</strong> • " + esc(h.archivedAt || "") + "</div>" +
             "    </div>" +
-            '    <div style="display:flex;gap:6px;">' +
+            '    <div style="display:flex;gap:6px;flex-shrink:0;">' +
             '      <button type="button" class="btn btn-sm" data-act="copy-hist" data-id="' + esc(h.id) + '">Copier</button>' +
-            '      <button type="button" class="btn btn-sm btn-danger" data-act="del-hist" data-id="' + esc(h.id) + '">×</button>' +
+            '      <button type="button" class="btn btn-sm btn-danger" data-act="del-hist" data-id="' + esc(h.id) + '" title="Supprimer de l’historique">×</button>' +
             "    </div>" +
             "  </div>" +
-            (h.debrief ? '<p style="margin:8px 0 0;font-size:13px;"><strong>Débriefing :</strong> ' + esc(h.debrief) + "</p>" : "") +
+            (hasDetails
+              ? '<div class="hist-detail-grid">' +
+                (h.actions
+                  ? '<div class="recap-block" style="margin:0;grid-column:1 / -1;"><div class="recap-label">Actions & Tops Chronos</div><div class="recap-text">' + esc(h.actions) + "</div></div>"
+                  : "") +
+                (h.observations
+                  ? '<div class="recap-block" style="margin:0;"><div class="recap-label">Observations</div><div class="recap-text">' + esc(h.observations) + "</div></div>"
+                  : "") +
+                (h.debrief
+                  ? '<div class="recap-block" style="margin:0;"><div class="recap-label">Restitution débriefing</div><div class="recap-text">' + esc(h.debrief) + "</div></div>"
+                  : "") +
+                (h.positives
+                  ? '<div class="recap-block" style="margin:0;"><div class="recap-label" style="color:#4ADE80;">Points positifs</div><div class="recap-text">' + esc(h.positives) + "</div></div>"
+                  : "") +
+                (h.improvements
+                  ? '<div class="recap-block" style="margin:0;"><div class="recap-label" style="color:#FCA5A5;">Points à reprendre</div><div class="recap-text">' + esc(h.improvements) + "</div></div>"
+                  : "") +
+                "</div>"
+              : "") +
             "</div>";
         });
         return html;
@@ -972,6 +1027,153 @@
         );
       }
 
+      function showMesRecapModal(mesId) {
+        var mes = state.activeMesList.find(function (m) { return m.id === mesId; });
+        if (!mes) return;
+        var dur = fmt(elapsedMs(mes));
+
+        var bodyHtml =
+          '<div style="margin-bottom:12px;">' +
+          '  <span class="sector-pill">' + esc(mes.format || "MES") + "</span> " +
+          '  <strong style="font-size:15.5px;">' + esc(mes.scenarioTitle) + "</strong>" +
+          '  <div class="muted" style="margin-top:4px;">Apprenant(s) : <strong>' + esc((mes.learners || []).join(", ") || "Non attribué") + '</strong> • Durée : <strong>' + esc(dur) + "</strong></div>" +
+          "</div>" +
+          '<div class="recap-block">' +
+          '  <div class="recap-label">Actions réalisées & Tops Chronos</div>' +
+          '  <div class="recap-text">' + (mes.actions && mes.actions.trim() ? esc(mes.actions.trim()) : '<span class="muted">Aucun top chrono ou action relevé.</span>') + "</div>" +
+          "</div>" +
+          '<div class="recap-block">' +
+          '  <div class="recap-label">Observations du formateur</div>' +
+          '  <div class="recap-text">' + (mes.observations && mes.observations.trim() ? esc(mes.observations.trim()) : '<span class="muted">Aucune observation saisie.</span>') + "</div>" +
+          "</div>" +
+          '<div class="grid-2">' +
+          '  <div class="recap-block">' +
+          '    <div class="recap-label" style="color:#4ADE80;">Points positifs</div>' +
+          '    <div class="recap-text">' + (mes.positives && mes.positives.trim() ? esc(mes.positives.trim()) : '<span class="muted">—</span>') + "</div>" +
+          "  </div>" +
+          '  <div class="recap-block">' +
+          '    <div class="recap-label" style="color:#FCA5A5;">Points à reprendre</div>' +
+          '    <div class="recap-text">' + (mes.improvements && mes.improvements.trim() ? esc(mes.improvements.trim()) : '<span class="muted">—</span>') + "</div>" +
+          "  </div>" +
+          "</div>" +
+          '<div class="recap-block">' +
+          '  <div class="recap-label">Éléments à restituer au débriefing</div>' +
+          '  <div class="recap-text">' + (mes.debrief && mes.debrief.trim() ? esc(mes.debrief.trim()) : '<span class="muted">—</span>') + "</div>" +
+          "</div>" +
+          '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;padding-top:12px;border-top:1px solid var(--border);">' +
+          '  <button type="button" class="btn btn-success" style="flex:1;min-width:140px;" data-act="confirm-archive-mes" data-id="' + esc(mes.id) + '">Archiver dans l’historique</button>' +
+          '  <button type="button" class="btn btn-danger" style="flex:1;min-width:140px;" data-act="confirm-delete-mes" data-id="' + esc(mes.id) + '">Supprimer la MES</button>' +
+          "</div>" +
+          '<div style="text-align:center;margin-top:8px;">' +
+          '  <button type="button" class="btn btn-sm btn-ghost" data-act="close-modal">Revenir à la conduite de la MES</button>' +
+          "</div>";
+
+        openModal("Récapitulatif de débriefing — Clôture MES", bodyHtml);
+      }
+
+      function showPdfExportModal() {
+        if (!state.mesHistory.length) {
+          toast("Aucune MES archivée à exporter");
+          return;
+        }
+        var todayFr = new Date().toLocaleDateString("fr-FR");
+        var listHtml = state.mesHistory.map(function (h, idx) {
+          return (
+            '<label style="display:flex;align-items:flex-start;gap:9px;padding:8px 10px;margin:0;border-radius:8px;background:var(--bg-input);border:1px solid var(--border);color:var(--text);cursor:pointer;">' +
+            '  <input type="checkbox" class="pdf-mes-chk" value="' + esc(h.id) + '" checked style="width:auto;margin-top:3px;" />' +
+            '  <div style="min-width:0;font-size:13px;">' +
+            "    <strong>" + (idx + 1) + ". " + esc(h.scenarioTitle) + "</strong> (" + esc(h.duration || "00:00") + ")" +
+            '    <div class="muted">' + esc((h.learners || []).join(", ") || "Apprenants N/C") + " • " + esc(h.archivedAt || "") + "</div>" +
+            "  </div>" +
+            "</label>"
+          );
+        }).join("");
+
+        openModal(
+          "Extraction PDF de la session",
+          '<form id="form-export-pdf">' +
+          "  <label>Titre de la session (affiché en en-tête du PDF)</label>" +
+          '  <input type="text" id="pdf-session-title" required value="Session de formation ' + esc(state.session.courseType || "Secourisme") + " — " + esc(todayFr) + '" />' +
+          '  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">' +
+          '    <label style="margin:0;color:#93C5FD;">Sélectionner les MES à inclure (' + state.mesHistory.length + ")</label>" +
+          '    <div style="display:flex;gap:5px;">' +
+          '      <button type="button" class="btn btn-sm btn-ghost" data-act="pdf-select-all" style="padding:3px 8px;font-size:11px;">Tout cocher</button>' +
+          '      <button type="button" class="btn btn-sm btn-ghost" data-act="pdf-select-none" style="padding:3px 8px;font-size:11px;">Aucun</button>' +
+          "    </div>" +
+          "  </div>" +
+          '  <div id="pdf-mes-list" style="display:flex;flex-direction:column;gap:6px;max-height:240px;overflow-y:auto;margin-bottom:14px;">' +
+          listHtml +
+          "  </div>" +
+          '  <button type="submit" class="btn btn-primary" style="width:100%;">Générer le PDF de la session</button>' +
+          "</form>"
+        );
+      }
+
+      function generateSessionPdfPrintView(sessionTitle, selectedItems) {
+        var nowStr = new Date().toLocaleDateString("fr-FR") + " à " + new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+        var cardsHtml = selectedItems.map(function (h, i) {
+          return (
+            '<div class="pdf-mes-card">' +
+            '  <div class="pdf-mes-head">' +
+            '    <div><span class="pdf-num">MES #' + (i + 1) + "</span> <strong>" + esc(h.scenarioTitle) + "</strong>" + (h.format ? ' <span class="pdf-tag">' + esc(h.format) + "</span>" : "") + "</div>" +
+            '    <div class="pdf-meta">Durée : <strong>' + esc(h.duration || "00:00") + "</strong> • Date : " + esc(h.archivedAt || "") + "</div>" +
+            "  </div>" +
+            '  <div class="pdf-learners">Apprenant(s) : <strong>' + esc((h.learners || []).join(", ") || "Non renseigné") + "</strong></div>" +
+            '  <div class="pdf-section"><div class="pdf-sec-title">Actions réalisées & Tops Chronos</div><div class="pdf-sec-body">' + esc(h.actions || "Aucune action horodatée.") + "</div></div>" +
+            '  <div class="pdf-section"><div class="pdf-sec-title">Observations du formateur</div><div class="pdf-sec-body">' + esc(h.observations || "—") + "</div></div>" +
+            '  <div class="pdf-two-cols">' +
+            '    <div class="pdf-section"><div class="pdf-sec-title pos">Points positifs</div><div class="pdf-sec-body">' + esc(h.positives || "—") + "</div></div>" +
+            '    <div class="pdf-section"><div class="pdf-sec-title imp">Points à reprendre</div><div class="pdf-sec-body">' + esc(h.improvements || "—") + "</div></div>" +
+            "  </div>" +
+            '  <div class="pdf-section"><div class="pdf-sec-title">Synthèse de débriefing</div><div class="pdf-sec-body">' + esc(h.debrief || "—") + "</div></div>" +
+            "</div>"
+          );
+        }).join("");
+
+        var printDoc =
+          "<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8" />" +
+          "<title>" + esc(sessionTitle) + "</title>" +
+          "<style>" +
+          "  body { font-family: Arial, Helvetica, sans-serif; color: #0F172A; margin: 0; padding: 20px; background: #FFFFFF; font-size: 13px; line-height: 1.45; }" +
+          "  .pdf-header { border-bottom: 3px solid #0B1E3D; padding-bottom: 12px; margin-bottom: 18px; display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; }" +
+          "  .pdf-kicker { font-size: 11px; font-weight: 800; color: #1E3A8A; text-transform: uppercase; letter-spacing: 0.06em; }" +
+          "  .pdf-title { margin: 4px 0 0; font-size: 20px; font-weight: 900; color: #0B1E3D; }" +
+          "  .pdf-sub { font-size: 12px; color: #475569; text-align: right; }" +
+          "  .pdf-mes-card { border: 1px solid #CBD5E1; border-radius: 10px; padding: 14px; margin-bottom: 16px; page-break-inside: avoid; background: #F8FAFC; }" +
+          "  .pdf-mes-head { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 8px; border-bottom: 1px solid #CBD5E1; padding-bottom: 7px; margin-bottom: 8px; font-size: 14.5px; }" +
+          "  .pdf-num { background: #0B1E3D; color: #FFFFFF; padding: 2px 7px; border-radius: 5px; font-size: 11px; font-weight: 800; }" +
+          "  .pdf-tag { background: #DBEAFE; color: #1E3A8A; padding: 2px 7px; border-radius: 5px; font-size: 11px; font-weight: 700; }" +
+          "  .pdf-meta { font-size: 12px; color: #475569; }" +
+          "  .pdf-learners { margin-bottom: 10px; font-size: 13px; color: #1E293B; }" +
+          "  .pdf-section { background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 7px; padding: 8px 10px; margin-bottom: 8px; }" +
+          "  .pdf-sec-title { font-size: 11px; font-weight: 800; text-transform: uppercase; color: #1E3A8A; margin-bottom: 3px; }" +
+          "  .pdf-sec-title.pos { color: #15803D; }" +
+          "  .pdf-sec-title.imp { color: #B91C1C; }" +
+          "  .pdf-sec-body { white-space: pre-wrap; color: #0F172A; font-size: 12.5px; }" +
+          "  .pdf-two-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }" +
+          "  .no-print-bar { background: #0B1E3D; color: #fff; padding: 10px 14px; border-radius: 8px; margin-bottom: 16px; display: flex; justify-content: space-between; align-items: center; }" +
+          "  .print-btn { background: #22C55E; color: #052e16; border: none; padding: 8px 14px; border-radius: 6px; font-weight: 800; cursor: pointer; font-size: 13px; }" +
+          "  @media print { .no-print-bar { display: none !important; } body { padding: 0; } }" +
+          "</style></head><body>" +
+          '<div class="no-print-bar"><span>Aperçu du compte-rendu PDF (' + selectedItems.length + ' MES)</span><button class="print-btn" onclick="window.print()">Enregistrer en PDF / Imprimer</button></div>' +
+          '<div class="pdf-header">' +
+          '  <div><div class="pdf-kicker">Conduite de formation secourisme • Compte-rendu de session</div><h1 class="pdf-title">' + esc(sessionTitle) + "</h1></div>" +
+          '  <div class="pdf-sub">Édité le ' + esc(nowStr) + "<br/><strong>" + selectedItems.length + " mise(s) en situation</strong></div>" +
+          "</div>" +
+          cardsHtml +
+          "<script>window.onload = function() { setTimeout(function() { window.print(); }, 250); };<\/script>" +
+          "</body></html>";
+
+        var win = window.open("", "_blank");
+        if (win) {
+          win.document.open();
+          win.document.write(printDoc);
+          win.document.close();
+        } else {
+          toast("Autorisez l'ouverture de la fenêtre d'impression PDF dans votre navigateur");
+        }
+      }
+
       function showMesStepsModal(mesId) {
         var mes = state.activeMesList.find(function (m) { return m.id === mesId; });
         if (!mes) return;
@@ -1091,6 +1293,23 @@
             saveState();
             render();
           }
+          return;
+        }
+
+        if (form.id === "form-export-pdf") {
+          var titleInput = document.getElementById("pdf-session-title");
+          var sessionTitle = titleInput && titleInput.value.trim() ? titleInput.value.trim() : "Session de formation secourisme";
+          var pdfChks = form.querySelectorAll(".pdf-mes-chk:checked");
+          var selectedIds = Array.prototype.map.call(pdfChks, function (c) { return c.value; });
+          if (!selectedIds.length) {
+            toast("Sélectionnez au moins une MES à extraire en PDF");
+            return;
+          }
+          var selectedItems = state.mesHistory.filter(function (h) {
+            return selectedIds.indexOf(h.id) !== -1;
+          });
+          closeModal();
+          generateSessionPdfPrintView(sessionTitle, selectedItems);
           return;
         }
       });
@@ -1248,36 +1467,79 @@
             toast("Bilan copié dans le presse-papiers");
           }
         }
-        else if (act === "archive-mes") {
+        else if (act === "close-mes-recap") {
+          var mClose = state.activeMesList.find(function (x) { return x.id === t.getAttribute("data-id"); });
+          if (mClose) {
+            if (mClose.running) {
+              mClose.elapsedMs = elapsedMs(mClose);
+              mClose.running = false;
+              mClose.startedAt = null;
+              saveState();
+              render();
+            }
+            showMesRecapModal(mClose.id);
+          }
+        }
+        else if (act === "confirm-archive-mes") {
           var idx = state.activeMesList.findIndex(function (x) { return x.id === t.getAttribute("data-id"); });
           if (idx !== -1) {
             var item = state.activeMesList[idx];
             state.mesHistory.unshift({
               id: item.id,
+              format: item.format || "",
               scenarioTitle: item.scenarioTitle,
-              learners: item.learners,
+              scenarioContext: item.scenarioContext || "",
+              learners: item.learners || [],
               duration: fmt(elapsedMs(item)),
-              debrief: item.debrief,
+              observations: item.observations || "",
+              actions: item.actions || "",
+              positives: item.positives || "",
+              improvements: item.improvements || "",
+              debrief: item.debrief || "",
               archivedAt: new Date().toLocaleDateString("fr-FR")
             });
             state.activeMesList.splice(idx, 1);
             state.selectedMesId = state.activeMesList[0] ? state.activeMesList[0].id : null;
+            closeModal();
             saveState();
             render();
-            toast("MES archivée");
+            toast("MES archivée dans l’historique");
           }
         }
-        else if (act === "del-mes") {
-          state.activeMesList = state.activeMesList.filter(function (x) { return x.id !== t.getAttribute("data-id"); });
+        else if (act === "confirm-delete-mes" || act === "del-mes") {
+          var delId = t.getAttribute("data-id");
+          if (act === "del-mes" && !window.confirm("Supprimer définitivement cette mise en situation sans l’archiver ?")) return;
+          state.activeMesList = state.activeMesList.filter(function (x) { return x.id !== delId; });
           state.selectedMesId = state.activeMesList[0] ? state.activeMesList[0].id : null;
+          closeModal();
           saveState();
           render();
+          toast("MES supprimée");
+        }
+        else if (act === "open-pdf-export-modal") {
+          showPdfExportModal();
+        }
+        else if (act === "pdf-select-all") {
+          var pdfBoxAll = document.getElementById("pdf-mes-list");
+          if (pdfBoxAll) pdfBoxAll.querySelectorAll(".pdf-mes-chk").forEach(function (c) { c.checked = true; });
+        }
+        else if (act === "pdf-select-none") {
+          var pdfBoxNone = document.getElementById("pdf-mes-list");
+          if (pdfBoxNone) pdfBoxNone.querySelectorAll(".pdf-mes-chk").forEach(function (c) { c.checked = false; });
         }
         else if (act === "copy-hist") {
           var h = state.mesHistory.find(function (x) { return x.id === t.getAttribute("data-id"); });
           if (h && navigator.clipboard) {
-            navigator.clipboard.writeText(h.scenarioTitle + " (" + h.duration + ") — " + (h.learners || []).join(", ") + "\n" + (h.debrief || ""));
-            toast("Archive copiée");
+            navigator.clipboard.writeText(
+              "BILAN MES — " + h.scenarioTitle + " (" + (h.duration || "00:00") + ")\n" +
+              "Apprenant(s) : " + ((h.learners || []).join(", ") || "N/C") + "\n" +
+              "Actions & Tops Chronos :\n" + (h.actions || "-") + "\n" +
+              "Observations : " + (h.observations || "-") + "\n" +
+              "Points positifs : " + (h.positives || "-") + "\n" +
+              "Points à reprendre : " + (h.improvements || "-") + "\n" +
+              "Débriefing : " + (h.debrief || "-")
+            );
+            toast("Bilan complet copié");
           }
         }
         else if (act === "del-hist") {
