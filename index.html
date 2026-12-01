@@ -347,8 +347,8 @@
         return html;
       }
       function renderParametres() {
-        var html = '<div class="page-head"><div><h1 class="page-title">Paramètres pédagogiques</h1><p class="page-desc">Créez, modifiez ou supprimez vos scénarios et personnalisez les boutons Top Chrono.</p></div></div>' +
-        var fCourse = (state.paramFilterCourse || "TOUS");
+        var html = '<div class="page-head"><div><h1 class="page-title">Paramètres pédagogiques</h1><p class="page-desc">Créez, modifiez ou supprimez vos scénarios et personnalisez les boutons Top Chrono.</p></div></div>';
+        var fCourse = state.paramFilterCourse || "TOUS";
         var qSearch = (state.paramSearchQuery || "").trim().toLowerCase();
         var filteredScenarios = state.scenarios.filter(function (sc) {
           var matchCourse = (fCourse === "TOUS") || (sc.course === fCourse);
