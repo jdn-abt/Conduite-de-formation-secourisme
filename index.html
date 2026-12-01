@@ -288,7 +288,7 @@
         if (s.learners.length) {
           html += '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px;">' + s.learners.map(function (n, idx) { return '<span class="tag" style="padding:5px 9px;font-size:12.5px;">' + esc(n) + ' <button type="button" data-act="rem-learner" data-idx="' + idx + '" style="background:none;border:none;color:#FCA5A5;cursor:pointer;font-weight:900;">×</button></span>'; }).join("") + '</div>';
         } else { html += '<p class="muted" style="margin:0 0 12px;">Aucun apprenant saisi pour le moment.</p>'; }
-        html +=
+        html += 
           '<div style="display:flex;flex-wrap:wrap;gap:8px;"><button type="button" class="btn btn-success" data-act="random-assign">Attribuer aléatoirement en ' + fmtLabel + '</button>' + (s.learners.length ? '<button type="button" class="btn btn-ghost btn-sm" data-act="clear-learners">Vider la liste</button>' : "") + '</div></div>' +
           '<div class="card"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;flex-wrap:wrap;"><h2 style="margin:0;font-size:16px;">2. Scénarios disponibles (' + esc(s.courseType) + ')</h2><button type="button" class="btn btn-sm btn-primary" data-act="open-sc-modal">+ Créer un scénario</button></div>';
         if (pool.length === 0) html += '<p class="muted" style="margin:0;">Aucun scénario enregistré pour <strong>' + esc(s.courseType) + '</strong>.</p>';
@@ -320,7 +320,6 @@
           '</div>' : "") +
           '<div class="chrono-sticky"><div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;"><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;"><div class="chrono-display' + (sel.running ? " running" : "") + (reached ? " target-reached" : "") + '" data-timer="' + esc(sel.id) + '">' + fmt(elapsedMs(sel)) + '</div>' + (targetMins > 0 ? '<span class="chrono-target-pill' + (reached ? " reached" : "") + '" data-target-badge="' + esc(sel.id) + '">' + (reached ? "Temps repère atteint (" + targetMins + " min)" : "Repère : " + targetMins + " min") + '</span>' : "") + '</div><div style="display:flex;gap:7px;"><button type="button" class="btn btn-sm ' + (sel.running ? "btn-amber" : "btn-success") + '" data-act="toggle-timer" data-id="' + esc(sel.id) + '">' + (sel.running ? "Pause" : "Démarrer") + '</button><button type="button" class="btn btn-sm btn-ghost" data-act="reset-timer" data-id="' + esc(sel.id) + '">RAZ</button></div></div><div class="top-chrono-grid">' + activeSteps.map(function (ks) { return '<button type="button" class="top-btn" data-act="stamp" data-id="' + esc(sel.id) + '" data-label="' + esc(ks.label) + '">+ ' + esc(ks.label) + '</button>'; }).join("") + '</div>' + stampedHtml + '</div>' +
           '<label>Observations du formateur</label><textarea data-field="observations" data-id="' + esc(sel.id) + '">' + esc(sel.observations || "") + '</textarea>' +
-          '<label>Actions réalisées (horodatage Top Chrono inclus)</label><textarea data-field="actions" data-id="' + esc(sel.id) + '">' + esc(sel.actions || "") + '</textarea>' +
           '<div class="grid-2"><div><label>Points positifs</label><textarea data-field="positives" data-id="' + esc(sel.id) + '">' + esc(sel.positives || "") + '</textarea></div><div><label>Points à reprendre</label><textarea data-field="improvements" data-id="' + esc(sel.id) + '">' + esc(sel.improvements || "") + '</textarea></div></div>' +
           '<label>Restitution au débriefing</label><textarea data-field="debrief" data-id="' + esc(sel.id) + '">' + esc(sel.debrief || "") + '</textarea>' +
           '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:6px;"><button type="button" class="btn btn-primary" data-act="copy-mes" data-id="' + esc(sel.id) + '">Copier le bilan</button><button type="button" class="btn btn-success" data-act="close-mes-recap" data-id="' + esc(sel.id) + '">Clôturer la MES</button><button type="button" class="btn btn-danger btn-sm" data-act="del-mes" data-id="' + esc(sel.id) + '">Supprimer</button></div></div>';
@@ -402,26 +401,38 @@
           return '<label style="display:flex;align-items:center;gap:8px;padding:6px 8px;margin:0;border-radius:7px;background:var(--bg-input);border:1px solid var(--border);color:var(--text);cursor:pointer;font-size:13px;"><input type="checkbox" class="sc-top-chk" value="' + esc(ks.id) + '"' + checked + ' style="width:auto;margin:0;" /><span>' + esc(ks.label) + '</span></label>';
         }).join("");
         var curTarget = sc && sc.targetMinutes ? String(sc.targetMinutes) : "";
-        openModal(sc ? "Modifier le scénario" : "Créer un scénario", '<form id="form-scenario" data-id="' + esc(scId || "") + '"><label>Titre du scénario</label><input type="text" id="sc-title" required value="' + esc(sc ? sc.title : "") + '" />' +
-          '<div class="grid-2"><div><label>Filière</label><select id="sc-course"><option value="PSC"' + (currentCourse === "PSC" ? " selected" : "") + '>PSC</option><option value="PSE"' + (currentCourse === "PSE" ? " selected" : "") + '>PSE</option><option value="STGN1"' + (currentCourse === "STGN1" ? " selected" : "") + '>STGN1</option><option value="SST"' + (currentCourse === "SST" ? " selected" : "") + '>SST</option><option value="TOUS"' + (currentCourse === "TOUS" ? " selected" : "") + '>Toutes filières</option></select></div>' +
+        var chkBin = (sc && Array.isArray(sc.allowedFormats) && sc.allowedFormats.indexOf("Binôme") !== -1) ? " checked" : "";
+        var chkTri = (sc && Array.isArray(sc.allowedFormats) && sc.allowedFormats.indexOf("Trinôme") !== -1) ? " checked" : "";
+        var body = '<form id="form-scenario" data-id="' + esc(scId || "") + '">' +
+          '<label>Titre du scénario</label><input type="text" id="sc-title" required value="' + esc(sc ? sc.title : "") + '" />' +
+          '<div class="grid-2"><div><label>Filière</label><select id="sc-course">' +
+          '<option value="PSC"' + (currentCourse === "PSC" ? " selected" : "") + '>PSC</option>' +
+          '<option value="PSE"' + (currentCourse === "PSE" ? " selected" : "") + '>PSE</option>' +
+          '<option value="STGN1"' + (currentCourse === "STGN1" ? " selected" : "") + '>STGN1</option>' +
+          '<option value="SST"' + (currentCourse === "SST" ? " selected" : "") + '>SST</option>' +
+          '<option value="TOUS"' + (currentCourse === "TOUS" ? " selected" : "") + '>Toutes filières</option>' +
+          '</select></div>' +
           '<div><label>Durée repère cible (minutes, optionnel)</label><input type="text" inputmode="numeric" id="sc-target-mins" value="' + esc(curTarget) + '" placeholder="Ex: 6, 8, 10..." /></div></div>' +
           '<label>Contexte</label><textarea id="sc-context" required>' + esc(sc ? sc.context : "") + '</textarea>' +
-    '<div style="margin-bottom:11px;padding:10px 11px;border-radius:10px;background:rgba(15,23,42,0.55);border:1px solid var(--border);">' +
-    '<label style="margin-bottom:5px;color:#EAB308;">Matériel à prévoir</label>' +
-    '<textarea id="sc-equipment" placeholder="Ex: mannequin, DAE de formation, garrot, gants..." style="margin-bottom:0;min-height:64px;">' + esc(sc ? (sc.equipment || "") : "") + '</textarea>' +
-    '</div>' +
-    '<div style="margin-bottom:12px;padding:10px 11px;border-radius:10px;background:rgba(15,23,42,0.55);border:1px solid var(--border);">' +
-    '<label style="margin-bottom:5px;color:#93C5FD;">Consignes plastrons (victime et témoin)</label>' +
-    '<textarea id="sc-roleplay" placeholder="Ex: Victime : ... / Témoin : ..." style="margin-bottom:0;min-height:68px;">' + esc(sc ? (sc.roleplayNotes || "") : "") + '</textarea>' +
-    '</div>' +
-    '<div style="margin-bottom:12px;padding:10px 11px;border-radius:10px;background:rgba(15,23,42,0.55);border:1px solid var(--border);">' +
-    '<label style="margin-bottom:5px;color:#4ADE80;">Restriction d’attribution (optionnel)</label>' +
-    '<div class="muted" style="margin-bottom:7px;">Laissez décoché si tous les formats sont possibles. Cochez Binôme et/ou Trinôme pour limiter l’attribution à ces formats.</div>' +
-    '<div style="display:flex;flex-wrap:wrap;gap:12px;">' +
-    '<label style="display:inline-flex;align-items:center;gap:6px;margin:0;color:var(--text);cursor:pointer;font-size:13px;"><input type="checkbox" class="sc-fmt-chk" value="Binôme"' + (sc && Array.isArray(sc.allowedFormats) && sc.allowedFormats.indexOf("Binôme") !== -1 ? " checked" : "") + ' style="width:auto;margin:0;" /><span>Binôme uniquement</span></label>' +
-    '<label style="display:inline-flex;align-items:center;gap:6px;margin:0;color:var(--text);cursor:pointer;font-size:13px;"><input type="checkbox" class="sc-fmt-chk" value="Trinôme"' + (sc && Array.isArray(sc.allowedFormats) && sc.allowedFormats.indexOf("Trinôme") !== -1 ? " checked" : "") + ' style="width:auto;margin:0;" /><span>Trinôme uniquement</span></label>' +
-    '</div>' +
-    '<div style="margin-bottom:12px;padding:11px;border-radius:10px;background:rgba(15,23,42,0.65);border:1px solid var(--border);"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;flex-wrap:wrap;"><label style="margin:0;color:#93C5FD;">Top Chrono associés</label><div style="display:flex;gap:5px;"><button type="button" class="btn btn-sm btn-ghost" data-act="sc-tops-all" style="padding:3px 8px;font-size:11px;">Tout cocher</button><button type="button" class="btn btn-sm btn-ghost" data-act="sc-tops-none" style="padding:3px 8px;font-size:11px;">Aucun</button></div></div><div id="sc-tops-list" style="display:grid;grid-template-columns:1fr;gap:6px;max-height:175px;overflow-y:auto;margin-bottom:8px;">' + topsChecklistHtml + '</div><div style="display:flex;gap:6px;"><input type="text" id="sc-inline-top-input" placeholder="Nouveau Top rapide..." style="margin-bottom:0;padding:7px 9px;font-size:13px;" /><button type="button" class="btn btn-sm btn-primary" data-act="sc-add-inline-top">+ Top</button></div></div><button type="submit" class="btn btn-primary" style="width:100%;">Enregistrer le scénario</button></form>');
+          '<div style="margin-bottom:11px;padding:10px 11px;border-radius:10px;background:rgba(15,23,42,0.55);border:1px solid var(--border);">' +
+          '<label style="margin-bottom:5px;color:#EAB308;">Matériel à prévoir</label>' +
+          '<textarea id="sc-equipment" placeholder="Ex: mannequin, DAE de formation, garrot, gants..." style="margin-bottom:0;min-height:64px;">' + esc(sc ? (sc.equipment || "") : "") + '</textarea>' +
+          '</div>' +
+          '<div style="margin-bottom:12px;padding:10px 11px;border-radius:10px;background:rgba(15,23,42,0.55);border:1px solid var(--border);">' +
+          '<label style="margin-bottom:5px;color:#93C5FD;">Consignes plastrons (victime et témoin)</label>' +
+          '<textarea id="sc-roleplay" placeholder="Ex: Victime : ... / Témoin : ..." style="margin-bottom:0;min-height:68px;">' + esc(sc ? (sc.roleplayNotes || "") : "") + '</textarea>' +
+          '</div>' +
+          '<div style="margin-bottom:12px;padding:10px 11px;border-radius:10px;background:rgba(15,23,42,0.55);border:1px solid var(--border);">' +
+          '<label style="margin-bottom:5px;color:#4ADE80;">Restriction d’attribution (optionnel)</label>' +
+          '<div class="muted" style="margin-bottom:7px;">Laissez décoché si tous les formats sont possibles. Cochez Binôme et/ou Trinôme pour limiter l’attribution à ces formats.</div>' +
+          '<div style="display:flex;flex-wrap:wrap;gap:12px;">' +
+          '<label style="display:inline-flex;align-items:center;gap:6px;margin:0;color:var(--text);cursor:pointer;font-size:13px;"><input type="checkbox" class="sc-fmt-chk" value="Binôme"' + chkBin + ' style="width:auto;margin:0;" /><span>Binôme uniquement</span></label>' +
+          '<label style="display:inline-flex;align-items:center;gap:6px;margin:0;color:var(--text);cursor:pointer;font-size:13px;"><input type="checkbox" class="sc-fmt-chk" value="Trinôme"' + chkTri + ' style="width:auto;margin:0;" /><span>Trinôme uniquement</span></label>' +
+          '</div>' +
+          '</div>' +
+          '<div style="margin-bottom:12px;padding:11px;border-radius:10px;background:rgba(15,23,42,0.65);border:1px solid var(--border);"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;flex-wrap:wrap;"><label style="margin:0;color:#93C5FD;">Top Chrono associés</label><div style="display:flex;gap:5px;"><button type="button" class="btn btn-sm btn-ghost" data-act="sc-tops-all" style="padding:3px 8px;font-size:11px;">Tout cocher</button><button type="button" class="btn btn-sm btn-ghost" data-act="sc-tops-none" style="padding:3px 8px;font-size:11px;">Aucun</button></div></div><div id="sc-tops-list" style="display:grid;grid-template-columns:1fr;gap:6px;max-height:175px;overflow-y:auto;margin-bottom:8px;">' + topsChecklistHtml + '</div><div style="display:flex;gap:6px;"><input type="text" id="sc-inline-top-input" placeholder="Nouveau Top rapide..." style="margin-bottom:0;padding:7px 9px;font-size:13px;" /><button type="button" class="btn btn-sm btn-primary" data-act="sc-add-inline-top">+ Top</button></div></div>' +
+          '<button type="submit" class="btn btn-primary" style="width:100%;">Enregistrer le scénario</button></form>';
+        openModal(sc ? "Modifier le scénario" : "Créer un scénario", body);
       }
       function showTopModal(topId) {
         var top = topId ? state.keySteps.find(function (x) { return x.id === topId; }) : null;
@@ -491,12 +502,7 @@
         if (m) {
           m[f] = e.target.value;
           saveState();
-          if (f === "actions") {
-            var aPos = e.target.selectionStart;
-            render();
-            var reTa = document.querySelector('textarea[data-field="actions"][data-id="' + m.id + '"]');
-            if (reTa) { reTa.focus(); try { reTa.setSelectionRange(aPos, aPos); } catch (err2) {} }
-          }
+
         }
       });
       document.addEventListener("change", function (e) {
