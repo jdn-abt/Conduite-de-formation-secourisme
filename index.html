@@ -116,6 +116,14 @@
     .recap-text { font-size: 13.5px; color: var(--text); white-space: pre-wrap; line-height: 1.45; }
     .hist-detail-grid { display: grid; grid-template-columns: 1fr; gap: 7px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); }
     @media (min-width: 640px) { .hist-detail-grid { grid-template-columns: repeat(2, 1fr); } }
+    .chrono-display.target-reached { color: #FBBF24; }
+    .chrono-target-pill { display: inline-flex; align-items: center; gap: 5px; padding: 3px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 800; background: rgba(234, 179, 8, 0.14); color: #FDE047; border: 1px solid rgba(234, 179, 8, 0.35); }
+    .chrono-target-pill.reached { background: rgba(245, 158, 11, 0.28); color: #FDE68A; border-color: #F59E0B; }
+    .stamped-list { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 9px; padding-top: 8px; border-top: 1px dashed rgba(148, 163, 184, 0.25); }
+    .stamped-chip { display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; border-radius: 7px; font-size: 11.5px; font-weight: 700; background: rgba(30, 58, 138, 0.45); border: 1px solid rgba(59, 130, 246, 0.4); color: #E2E8F0; }
+    .stamped-chip button { background: none; border: none; color: #93C5FD; cursor: pointer; font-weight: 800; padding: 0 2px; font-size: 12px; }
+    .stamped-chip button.del-st { color: #FCA5A5; }
+    .filter-bar { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; align-items: center; }
   </style>
 </head>
 <body>
@@ -131,8 +139,10 @@
       function defaultState() {
         return {
           activeTab: "session",
-          session: { courseType: "PSC", teamSize: 1, learners: [] },
-          scenarios: [{"id": "sc1", "title": "Exemple : Arrêt cardio-respiratoire sur voie publique", "course": "PSC", "context": "Victime inconsciente qui ne respire pas devant un commerce. Témoin présent et DAE à proximité.", "equipment": "Mannequin RCP adulte, DAE de formation, gants à usage unique, téléphone factice.", "roleplayNotes": "Victime : allongée, ne répond pas et ne respire pas. Témoin : paniqué au début, peut appeler les secours et aller chercher le DAE sur consigne.", "stepIds": ["ks1", "ks2", "ks3", "ks5", "ks6", "ks8"]}, {"id": "sc2", "title": "Exemple : Hémorragie externe avec pose de garrot en binôme", "course": "PSE", "context": "Blessure profonde avec saignement artériel actif sur un membre inférieur. Mise en sécurité, compression puis garrot.", "equipment": "Plastron hémorragie, garrot tourniquet, pansement compressif, gants, couverture.", "roleplayNotes": "Victime : consciente, anxieuse, signale une douleur vive et un saignement important. Témoin : à proximité, aide à sécuriser ou alerter.", "stepIds": ["ks1", "ks2", "ks3", "ks4", "ks8"]}],
+          paramFilterCourse: "TOUS",
+          paramSearchQuery: "",
+          session: { courseType: "PSC", teamSize: 1, learners: [], balanceRemainder: true },
+          scenarios: [{"id": "sc1", "title": "Exemple : Arrêt cardio-respiratoire sur voie publique", "course": "PSC", "targetMinutes": 6, "context": "Victime inconsciente qui ne respire pas devant un commerce. Témoin présent et DAE à proximité.", "equipment": "Mannequin RCP adulte, DAE de formation, gants à usage unique, téléphone factice.", "roleplayNotes": "Victime : allongée, ne répond pas et ne respire pas. Témoin : paniqué au début, peut appeler les secours et aller chercher le DAE sur consigne.", "stepIds": ["ks1", "ks2", "ks3", "ks5", "ks6", "ks8"]}, {"id": "sc2", "title": "Exemple : Hémorragie externe avec pose de garrot en binôme", "course": "PSE", "targetMinutes": 8, "context": "Blessure profonde avec saignement artériel actif sur un membre inférieur. Mise en sécurité, compression puis garrot.", "equipment": "Plastron hémorragie, garrot tourniquet, pansement compressif, gants, couverture.", "roleplayNotes": "Victime : consciente, anxieuse, signale une douleur vive et un saignement important. Témoin : à proximité, aide à sécuriser ou alerter.", "stepIds": ["ks1", "ks2", "ks3", "ks4", "ks8"]}],
           keySteps: [{"id": "ks1", "label": "Sécurisation zone"}, {"id": "ks2", "label": "Bilan conscience / respi"}, {"id": "ks3", "label": "Alerte passée"}, {"id": "ks4", "label": "Garrot / Compression"}, {"id": "ks5", "label": "Début RCP"}, {"id": "ks6", "label": "Pose DAE / Choc"}, {"id": "ks7", "label": "Mise en PLS"}, {"id": "ks8", "label": "Surveillance & couverture"}],
           activeMesList: [],
           selectedMesId: null,
@@ -148,6 +158,9 @@
           var merged = Object.assign(base, JSON.parse(raw));
           if (!merged.session) merged.session = base.session;
           if (!merged.session.teamSize) merged.session.teamSize = (merged.session.courseType === "PSE" || merged.session.courseType === "STGN1") ? 2 : 1;
+          if (typeof merged.session.balanceRemainder === "undefined") merged.session.balanceRemainder = true;
+          if (!merged.paramFilterCourse) merged.paramFilterCourse = "TOUS";
+          if (typeof merged.paramSearchQuery !== "string") merged.paramSearchQuery = "";
           return merged;
         } catch (e) { return base; }
       }
@@ -183,12 +196,43 @@
         if (!sc || !Array.isArray(sc.allowedFormats) || sc.allowedFormats.length === 0) return true;
         return sc.allowedFormats.indexOf(getFormatNameFromSize(sz)) !== -1;
       }
+      function isTargetReached(mes) {
+        var mins = parseInt(mes && mes.targetMinutes, 10) || 0;
+        return mins > 0 && elapsedMs(mes) >= mins * 60000;
+      }
+      function buildBalancedGroups(learners, sz, balanceRemainder) {
+        var list = learners.slice();
+        if (!list.length) return [];
+        var groups = [];
+        for (var g = 0; g < list.length; g += sz) { groups.push(list.slice(g, g + sz)); }
+        if (balanceRemainder && groups.length > 1) {
+          var last = groups[groups.length - 1];
+          if (last.length === 1 && sz === 2) {
+            groups[groups.length - 2].push(last[0]);
+            groups.pop();
+          } else if (last.length === 1 && sz === 3 && groups.length >= 2) {
+            var moved = groups[groups.length - 2].pop();
+            last.unshift(moved);
+          }
+        }
+        return groups;
+      }
       setInterval(function () {
         var els = document.querySelectorAll("[data-timer]");
         for (var i = 0; i < els.length; i++) {
           var id = els[i].getAttribute("data-timer");
           var m = state.activeMesList.find(function (x) { return x.id === id; });
-          if (m) els[i].textContent = fmt(elapsedMs(m));
+          if (m) {
+            els[i].textContent = fmt(elapsedMs(m));
+            var reached = isTargetReached(m);
+            els[i].classList.toggle("target-reached", reached);
+            var badge = document.querySelector('[data-target-badge="' + id + '"]');
+            if (badge) {
+              badge.classList.toggle("reached", reached);
+              var mins = parseInt(m.targetMinutes, 10) || 0;
+              badge.textContent = reached ? "Temps repère atteint (" + mins + " min)" : "Repère : " + mins + " min";
+            }
+          }
         }
       }, 250);
       function setupManifest() {
@@ -244,10 +288,16 @@
         if (s.learners.length) {
           html += '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px;">' + s.learners.map(function (n, idx) { return '<span class="tag" style="padding:5px 9px;font-size:12.5px;">' + esc(n) + ' <button type="button" data-act="rem-learner" data-idx="' + idx + '" style="background:none;border:none;color:#FCA5A5;cursor:pointer;font-weight:900;">×</button></span>'; }).join("") + '</div>';
         } else { html += '<p class="muted" style="margin:0 0 12px;">Aucun apprenant saisi pour le moment.</p>'; }
-        html += '<div style="display:flex;flex-wrap:wrap;gap:8px;"><button type="button" class="btn btn-success" data-act="random-assign">Attribuer aléatoirement en ' + fmtLabel + '</button>' + (s.learners.length ? '<button type="button" class="btn btn-ghost btn-sm" data-act="clear-learners">Vider la liste</button>' : "") + '</div></div>' +
+        var balChecked = s.balanceRemainder !== false ? " checked" : "";
+        html += (teamSize > 1 ? '<label style="display:flex;align-items:center;gap:8px;margin:0 0 11px;color:var(--text);cursor:pointer;font-size:13px;"><input type="checkbox" id="chk-balance-rem"' + balChecked + ' style="width:auto;margin:0;" /><span>Équilibrer automatiquement les groupes si effectif impair (éviter un apprenant seul)</span></label>' : "") +
+          '<div style="display:flex;flex-wrap:wrap;gap:8px;"><button type="button" class="btn btn-success" data-act="random-assign">Attribuer aléatoirement en ' + fmtLabel + '</button>' + (s.learners.length ? '<button type="button" class="btn btn-ghost btn-sm" data-act="clear-learners">Vider la liste</button>' : "") + '</div></div>' +
           '<div class="card"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;flex-wrap:wrap;"><h2 style="margin:0;font-size:16px;">2. Scénarios disponibles (' + esc(s.courseType) + ')</h2><button type="button" class="btn btn-sm btn-primary" data-act="open-sc-modal">+ Créer un scénario</button></div>';
         if (pool.length === 0) html += '<p class="muted" style="margin:0;">Aucun scénario enregistré pour <strong>' + esc(s.courseType) + '</strong>.</p>';
-        pool.forEach(function (sc) { html += '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px solid var(--border);"><div><strong>' + esc(sc.title) + '</strong><div class="muted">' + esc(sc.context) + '</div></div><button type="button" class="btn btn-sm btn-primary" data-act="launch-sc" data-id="' + esc(sc.id) + '">Lancer</button></div>'; });
+        pool.forEach(function (sc) {
+          var tBadge = (parseInt(sc.targetMinutes, 10) || 0) > 0 ? ' <span class="tag" style="background:rgba(234,179,8,0.16);color:#FDE047;">⏱ ' + parseInt(sc.targetMinutes, 10) + ' min</span>' : "";
+          var fBadge = (Array.isArray(sc.allowedFormats) && sc.allowedFormats.length > 0) ? ' <span class="tag" style="background:rgba(34,197,94,0.16);color:#4ADE80;">' + esc(sc.allowedFormats.join(" / ")) + '</span>' : "";
+          html += '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px solid var(--border);"><div style="min-width:0;"><strong>' + esc(sc.title) + '</strong>' + tBadge + fBadge + '<div class="muted">' + esc(sc.context) + '</div></div><button type="button" class="btn btn-sm btn-primary" data-act="launch-sc" data-id="' + esc(sc.id) + '">Lancer</button></div>';
+        });
         return html + '</div>';
       }
       function renderConduite() {
@@ -257,13 +307,19 @@
         var chosenStepIds = sel.selectedStepIds || state.keySteps.map(function (k) { return k.id; });
         var activeSteps = state.keySteps.filter(function (k) { return chosenStepIds.indexOf(k.id) !== -1; });
         var html = '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px;">' + state.activeMesList.map(function (m, i) { var lbl = (m.learners && m.learners.length) ? m.learners.join(" + ") : "Atelier #" + (i + 1); return '<button type="button" class="chip chip-pill' + (m.id === sel.id ? " active" : "") + '" data-act="sel-mes" data-id="' + esc(m.id) + '">' + esc(lbl) + '</button>'; }).join("") + '</div>';
-        html += '<div class="card"><div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;margin-bottom:8px;"><div><span class="sector-pill">' + esc(sel.format) + '</span> <strong>' + esc(sel.scenarioTitle) + '</strong><div class="muted" style="margin-top:4px;">Équipe : <strong>' + esc((sel.learners || []).join(", ") || "Non attribué") + '</strong></div></div><button type="button" class="btn btn-sm btn-ghost" data-act="open-mes-steps" data-id="' + esc(sel.id) + '">Filtrer les Top</button></div>' +
+        var targetMins = parseInt(sel.targetMinutes, 10) || 0;
+        var reached = isTargetReached(sel);
+        var actionLines = (sel.actions || "").split(/\r?\n/).filter(function (ln) { return ln.trim() !== ""; });
+        var stampedHtml = actionLines.length ? '<div class="stamped-list">' + actionLines.map(function (ln, lIdx) {
+          return '<span class="stamped-chip"><span>' + esc(ln) + '</span><button type="button" data-act="edit-action-line" data-id="' + esc(sel.id) + '" data-idx="' + lIdx + '" title="Modifier ce Top">✎</button><button type="button" class="del-st" data-act="del-action-line" data-id="' + esc(sel.id) + '" data-idx="' + lIdx + '" title="Retirer ce Top">×</button></span>';
+        }).join("") + '</div>' : "";
+        html += '<div class="card"><div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;margin-bottom:8px;"><div><span class="sector-pill">' + esc(sel.format) + '</span> <strong>' + esc(sel.scenarioTitle) + '</strong><div class="muted" style="margin-top:4px;">Équipe : <strong>' + esc((sel.learners || []).join(", ") || "Non attribué") + '</strong></div></div><div style="display:flex;flex-wrap:wrap;gap:6px;"><button type="button" class="btn btn-sm btn-ghost" data-act="open-mes-steps" data-id="' + esc(sel.id) + '">Filtrer les Top</button><button type="button" class="btn btn-sm" data-act="open-rotate-mes" data-id="' + esc(sel.id) + '" title="Préparer un nouveau passage avec une autre équipe">Rotation équipe</button></div></div>' +
           '<div class="muted" style="background:var(--bg-input);padding:9px;border-radius:8px;margin-bottom:12px;">' + esc(sel.scenarioContext) + '</div>' +
           (sel.scenarioEquipment || sel.scenarioRoleplay ? '<div class="muted" style="background:rgba(15,23,42,0.75);border:1px solid var(--border);padding:9px;border-radius:8px;margin-bottom:12px;">' +
           (sel.scenarioEquipment ? '<div style="color:#FDE047;"><strong>Matériel à prévoir :</strong> ' + esc(sel.scenarioEquipment) + '</div>' : "") +
           (sel.scenarioRoleplay ? '<div style="margin-top:4px;color:#93C5FD;"><strong>Consignes plastrons (victime / témoin) :</strong> ' + esc(sel.scenarioRoleplay) + '</div>' : "") +
           '</div>' : "") +
-          '<div class="chrono-sticky"><div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;"><div class="chrono-display' + (sel.running ? " running" : "") + '" data-timer="' + esc(sel.id) + '">' + fmt(elapsedMs(sel)) + '</div><div style="display:flex;gap:7px;"><button type="button" class="btn btn-sm ' + (sel.running ? "btn-amber" : "btn-success") + '" data-act="toggle-timer" data-id="' + esc(sel.id) + '">' + (sel.running ? "Pause" : "Démarrer") + '</button><button type="button" class="btn btn-sm btn-ghost" data-act="reset-timer" data-id="' + esc(sel.id) + '">RAZ</button></div></div><div class="top-chrono-grid">' + activeSteps.map(function (ks) { return '<button type="button" class="top-btn" data-act="stamp" data-id="' + esc(sel.id) + '" data-label="' + esc(ks.label) + '">+ ' + esc(ks.label) + '</button>'; }).join("") + '</div></div>' +
+          '<div class="chrono-sticky"><div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;"><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;"><div class="chrono-display' + (sel.running ? " running" : "") + (reached ? " target-reached" : "") + '" data-timer="' + esc(sel.id) + '">' + fmt(elapsedMs(sel)) + '</div>' + (targetMins > 0 ? '<span class="chrono-target-pill' + (reached ? " reached" : "") + '" data-target-badge="' + esc(sel.id) + '">' + (reached ? "Temps repère atteint (" + targetMins + " min)" : "Repère : " + targetMins + " min") + '</span>' : "") + '</div><div style="display:flex;gap:7px;"><button type="button" class="btn btn-sm ' + (sel.running ? "btn-amber" : "btn-success") + '" data-act="toggle-timer" data-id="' + esc(sel.id) + '">' + (sel.running ? "Pause" : "Démarrer") + '</button><button type="button" class="btn btn-sm btn-ghost" data-act="reset-timer" data-id="' + esc(sel.id) + '">RAZ</button></div></div><div class="top-chrono-grid">' + activeSteps.map(function (ks) { return '<button type="button" class="top-btn" data-act="stamp" data-id="' + esc(sel.id) + '" data-label="' + esc(ks.label) + '">+ ' + esc(ks.label) + '</button>'; }).join("") + '</div>' + stampedHtml + '</div>' +
           '<label>Observations du formateur</label><textarea data-field="observations" data-id="' + esc(sel.id) + '">' + esc(sel.observations || "") + '</textarea>' +
           '<label>Actions réalisées (horodatage Top Chrono inclus)</label><textarea data-field="actions" data-id="' + esc(sel.id) + '">' + esc(sel.actions || "") + '</textarea>' +
           '<div class="grid-2"><div><label>Points positifs</label><textarea data-field="positives" data-id="' + esc(sel.id) + '">' + esc(sel.positives || "") + '</textarea></div><div><label>Points à reprendre</label><textarea data-field="improvements" data-id="' + esc(sel.id) + '">' + esc(sel.improvements || "") + '</textarea></div></div>' +
@@ -292,13 +348,27 @@
       }
       function renderParametres() {
         var html = '<div class="page-head"><div><h1 class="page-title">Paramètres pédagogiques</h1><p class="page-desc">Créez, modifiez ou supprimez vos scénarios et personnalisez les boutons Top Chrono.</p></div></div>' +
-          '<div class="card"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;flex-wrap:wrap;"><div><h2 style="margin:0;font-size:16px;">Mes scénarios (' + state.scenarios.length + ')</h2><p class="muted" style="margin:2px 0 0;">Bibliothèque de scénarios personnalisable.</p></div><button type="button" class="btn btn-sm btn-primary" data-act="open-sc-modal">+ Nouveau scénario</button></div>';
-        state.scenarios.forEach(function (sc) {
+        var fCourse = state.paramFilterCourse || "TOUS";
+        var qSearch = (state.paramSearchQuery || "").trim().toLowerCase();
+        var filteredScenarios = state.scenarios.filter(function (sc) {
+          var matchCourse = (fCourse === "TOUS") || (sc.course === fCourse);
+          var matchText = !qSearch || (sc.title || "").toLowerCase().indexOf(qSearch) !== -1 || (sc.context || "").toLowerCase().indexOf(qSearch) !== -1;
+          return matchCourse && matchText;
+        });
+        var filterPills = ["TOUS"].concat(COURSE_TYPES).map(function (fc) {
+          return '<button type="button" class="chip chip-pill' + (fCourse === fc ? " active" : "") + '" data-act="param-filter-course" data-val="' + fc + '" style="padding:5px 11px;font-size:12px;">' + (fc === "TOUS" ? "Toutes filières" : fc) + '</button>';
+        }).join("");
+        html += '<div class="card"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;flex-wrap:wrap;"><div><h2 style="margin:0;font-size:16px;">Mes scénarios (' + filteredScenarios.length + '/' + state.scenarios.length + ')</h2><p class="muted" style="margin:2px 0 0;">Bibliothèque de scénarios personnalisable.</p></div><button type="button" class="btn btn-sm btn-primary" data-act="open-sc-modal">+ Nouveau scénario</button></div>' +
+          '<div class="filter-bar">' + filterPills + '</div>' +
+          '<input type="text" id="inp-param-search" value="' + esc(state.paramSearchQuery || "") + '" placeholder="Rechercher un scénario par titre ou mot-clé..." style="margin-bottom:10px;" />';
+        if (filteredScenarios.length === 0) html += '<p class="muted" style="margin:4px 0;">Aucun scénario ne correspond à ce filtre.</p>';
+        filteredScenarios.forEach(function (sc) {
           var linkedIds = getScenarioStepIds(sc);
           var linkedLabels = state.keySteps.filter(function (k) { return linkedIds.indexOf(k.id) !== -1; }).map(function (k) { return k.label; });
-          html += '<div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px solid var(--border);"><div style="min-width:0;"><span class="tag">' + esc(sc.course) + '</span> <strong>' + esc(sc.title) + '</strong>' + (Array.isArray(sc.allowedFormats) && sc.allowedFormats.length > 0 ? ' <span class="tag" style="background:rgba(34,197,94,0.16);color:#4ADE80;">' + esc(sc.allowedFormats.join(" / ")) + '</span>' : '') + '<div class="muted" style="margin-top:3px;">' + esc(sc.context) + '</div>' +
+          var tMins = parseInt(sc.targetMinutes, 10) || 0;
+          html += '<div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px solid var(--border);flex-wrap:wrap;"><div style="min-width:0;flex:1;"><span class="tag">' + esc(sc.course) + '</span> <strong>' + esc(sc.title) + '</strong>' + (tMins > 0 ? ' <span class="tag" style="background:rgba(234,179,8,0.16);color:#FDE047;">⏱ ' + tMins + ' min</span>' : '') + (Array.isArray(sc.allowedFormats) && sc.allowedFormats.length > 0 ? ' <span class="tag" style="background:rgba(34,197,94,0.16);color:#4ADE80;">' + esc(sc.allowedFormats.join(" / ")) + '</span>' : '') + '<div class="muted" style="margin-top:3px;">' + esc(sc.context) + '</div>' +
           (sc.equipment ? '<div class="muted" style="margin-top:4px;color:#FDE047;">Matériel à prévoir : ' + esc(sc.equipment) + '</div>' : "") +
-          (sc.roleplayNotes ? '<div class="muted" style="margin-top:3px;color:#93C5FD;">Consignes plastrons (victime / témoin) : ' + esc(sc.roleplayNotes) + '</div>' : "") + (linkedLabels.length ? '<div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:6px;">' + linkedLabels.map(function (lbl) { return '<span class="tag" style="background:rgba(59,130,246,0.14);color:#93C5FD;font-size:10.5px;">⏱ ' + esc(lbl) + '</span>'; }).join("") + '</div>' : "") + '</div><div style="display:flex;gap:6px;flex-shrink:0;"><button type="button" class="btn btn-sm" data-act="open-sc-modal" data-id="' + esc(sc.id) + '">Modifier</button><button type="button" class="btn btn-sm btn-danger" data-act="del-sc" data-id="' + esc(sc.id) + '">Supprimer</button></div></div>';
+          (sc.roleplayNotes ? '<div class="muted" style="margin-top:3px;color:#93C5FD;">Consignes plastrons (victime / témoin) : ' + esc(sc.roleplayNotes) + '</div>' : "") + (linkedLabels.length ? '<div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:6px;">' + linkedLabels.map(function (lbl) { return '<span class="tag" style="background:rgba(59,130,246,0.14);color:#93C5FD;font-size:10.5px;">⏱ ' + esc(lbl) + '</span>'; }).join("") + '</div>' : "") + '</div><div style="display:flex;flex-wrap:wrap;gap:6px;flex-shrink:0;"><button type="button" class="btn btn-sm" data-act="open-sc-modal" data-id="' + esc(sc.id) + '">Modifier</button><button type="button" class="btn btn-sm btn-ghost" data-act="dup-sc" data-id="' + esc(sc.id) + '">Dupliquer</button><button type="button" class="btn btn-sm btn-danger" data-act="del-sc" data-id="' + esc(sc.id) + '">Supprimer</button></div></div>';
         });
         html += '</div><div class="card"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;flex-wrap:wrap;"><div><h2 style="margin:0;font-size:16px;">Gestion des Top Chrono (' + state.keySteps.length + ')</h2><p class="muted" style="margin:2px 0 0;">Boutons d’horodatage rapide pendant la MES.</p></div><button type="button" class="btn btn-sm btn-primary" data-act="open-top-modal">+ Nouveau Top</button></div>';
         state.keySteps.forEach(function (ks, idx) {
@@ -319,7 +389,11 @@
           var checked = chosenIds.indexOf(ks.id) !== -1 ? " checked" : "";
           return '<label style="display:flex;align-items:center;gap:8px;padding:6px 8px;margin:0;border-radius:7px;background:var(--bg-input);border:1px solid var(--border);color:var(--text);cursor:pointer;font-size:13px;"><input type="checkbox" class="sc-top-chk" value="' + esc(ks.id) + '"' + checked + ' style="width:auto;margin:0;" /><span>' + esc(ks.label) + '</span></label>';
         }).join("");
-        openModal(sc ? "Modifier le scénario" : "Créer un scénario", '<form id="form-scenario" data-id="' + esc(scId || "") + '"><label>Titre du scénario</label><input type="text" id="sc-title" required value="' + esc(sc ? sc.title : "") + '" /><label>Filière</label><select id="sc-course"><option value="PSC"' + (currentCourse === "PSC" ? " selected" : "") + '>PSC</option><option value="PSE"' + (currentCourse === "PSE" ? " selected" : "") + '>PSE</option><option value="STGN1"' + (currentCourse === "STGN1" ? " selected" : "") + '>STGN1</option><option value="SST"' + (currentCourse === "SST" ? " selected" : "") + '>SST</option><option value="TOUS"' + (currentCourse === "TOUS" ? " selected" : "") + '>Toutes filières</option></select><label>Contexte</label><textarea id="sc-context" required>' + esc(sc ? sc.context : "") + '</textarea>' +
+        var curTarget = sc && sc.targetMinutes ? String(sc.targetMinutes) : "";
+        openModal(sc ? "Modifier le scénario" : "Créer un scénario", '<form id="form-scenario" data-id="' + esc(scId || "") + '"><label>Titre du scénario</label><input type="text" id="sc-title" required value="' + esc(sc ? sc.title : "") + '" />' +
+          '<div class="grid-2"><div><label>Filière</label><select id="sc-course"><option value="PSC"' + (currentCourse === "PSC" ? " selected" : "") + '>PSC</option><option value="PSE"' + (currentCourse === "PSE" ? " selected" : "") + '>PSE</option><option value="STGN1"' + (currentCourse === "STGN1" ? " selected" : "") + '>STGN1</option><option value="SST"' + (currentCourse === "SST" ? " selected" : "") + '>SST</option><option value="TOUS"' + (currentCourse === "TOUS" ? " selected" : "") + '>Toutes filières</option></select></div>' +
+          '<div><label>Durée repère cible (minutes, optionnel)</label><input type="text" inputmode="numeric" id="sc-target-mins" value="' + esc(curTarget) + '" placeholder="Ex: 6, 8, 10..." /></div></div>' +
+          '<label>Contexte</label><textarea id="sc-context" required>' + esc(sc ? sc.context : "") + '</textarea>' +
     '<div style="margin-bottom:11px;padding:10px 11px;border-radius:10px;background:rgba(15,23,42,0.55);border:1px solid var(--border);">' +
     '<label style="margin-bottom:5px;color:#EAB308;">Matériel à prévoir</label>' +
     '<textarea id="sc-equipment" placeholder="Ex: mannequin, DAE de formation, garrot, gants..." style="margin-bottom:0;min-height:64px;">' + esc(sc ? (sc.equipment || "") : "") + '</textarea>' +
@@ -335,7 +409,7 @@
     '<label style="display:inline-flex;align-items:center;gap:6px;margin:0;color:var(--text);cursor:pointer;font-size:13px;"><input type="checkbox" class="sc-fmt-chk" value="Binôme"' + (sc && Array.isArray(sc.allowedFormats) && sc.allowedFormats.indexOf("Binôme") !== -1 ? " checked" : "") + ' style="width:auto;margin:0;" /><span>Binôme uniquement</span></label>' +
     '<label style="display:inline-flex;align-items:center;gap:6px;margin:0;color:var(--text);cursor:pointer;font-size:13px;"><input type="checkbox" class="sc-fmt-chk" value="Trinôme"' + (sc && Array.isArray(sc.allowedFormats) && sc.allowedFormats.indexOf("Trinôme") !== -1 ? " checked" : "") + ' style="width:auto;margin:0;" /><span>Trinôme uniquement</span></label>' +
     '</div>' +
-    '</div><div style="margin-bottom:12px;padding:11px;border-radius:10px;background:rgba(15,23,42,0.65);border:1px solid var(--border);"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;flex-wrap:wrap;"><label style="margin:0;color:#93C5FD;">Top Chrono associés</label><div style="display:flex;gap:5px;"><button type="button" class="btn btn-sm btn-ghost" data-act="sc-tops-all" style="padding:3px 8px;font-size:11px;">Tout cocher</button><button type="button" class="btn btn-sm btn-ghost" data-act="sc-tops-none" style="padding:3px 8px;font-size:11px;">Aucun</button></div></div><div id="sc-tops-list" style="display:grid;grid-template-columns:1fr;gap:6px;max-height:175px;overflow-y:auto;margin-bottom:8px;">' + topsChecklistHtml + '</div><div style="display:flex;gap:6px;"><input type="text" id="sc-inline-top-input" placeholder="Nouveau Top rapide..." style="margin-bottom:0;padding:7px 9px;font-size:13px;" /><button type="button" class="btn btn-sm btn-primary" data-act="sc-add-inline-top">+ Top</button></div></div><button type="submit" class="btn btn-primary" style="width:100%;">Enregistrer le scénario</button></form>');
+    '</div>'<div style="margin-bottom:12px;padding:11px;border-radius:10px;background:rgba(15,23,42,0.65);border:1px solid var(--border);"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;flex-wrap:wrap;"><label style="margin:0;color:#93C5FD;">Top Chrono associés</label><div style="display:flex;gap:5px;"><button type="button" class="btn btn-sm btn-ghost" data-act="sc-tops-all" style="padding:3px 8px;font-size:11px;">Tout cocher</button><button type="button" class="btn btn-sm btn-ghost" data-act="sc-tops-none" style="padding:3px 8px;font-size:11px;">Aucun</button></div></div><div id="sc-tops-list" style="display:grid;grid-template-columns:1fr;gap:6px;max-height:175px;overflow-y:auto;margin-bottom:8px;">' + topsChecklistHtml + '</div><div style="display:flex;gap:6px;"><input type="text" id="sc-inline-top-input" placeholder="Nouveau Top rapide..." style="margin-bottom:0;padding:7px 9px;font-size:13px;" /><button type="button" class="btn btn-sm btn-primary" data-act="sc-add-inline-top">+ Top</button></div></div><button type="submit" class="btn btn-primary" style="width:100%;">Enregistrer le scénario</button></form>');
       }
       function showTopModal(topId) {
         var top = topId ? state.keySteps.find(function (x) { return x.id === topId; }) : null;
@@ -377,12 +451,48 @@
         var listHtml = state.keySteps.map(function (ks) { return '<label style="display:flex;align-items:center;gap:8px;padding:6px 0;color:var(--text);cursor:pointer;"><input type="checkbox" class="mes-top-chk" value="' + esc(ks.id) + '"' + (chosen.indexOf(ks.id) !== -1 ? " checked" : "") + ' style="width:auto;margin:0;" /><span>' + esc(ks.label) + '</span></label>'; }).join("");
         openModal("Top Chrono affichés", '<form id="form-mes-steps" data-id="' + esc(mesId) + '">' + listHtml + '<button type="submit" class="btn btn-primary" style="width:100%;margin-top:10px;">Valider</button></form>');
       }
+      function showRotateMesModal(mesId) {
+        var mes = state.activeMesList.find(function (m) { return m.id === mesId; }); if (!mes) return;
+        var sz = state.session.teamSize || 1;
+        var suggested = state.session.learners.filter(function (n) { return (mes.learners || []).indexOf(n) === -1; }).slice(0, sz);
+        var prefill = suggested.length ? suggested.join(", ") : "";
+        openModal("Rotation d’équipe sur ce scénario",
+          '<form id="form-rotate-mes" data-id="' + esc(mesId) + '">' +
+          '<p class="muted" style="margin:0 0 10px;">Crée un nouveau passage vierge (chrono à 00:00) pour <strong>' + esc(mes.scenarioTitle) + '</strong>.</p>' +
+          '<label>Nouveaux apprenants (séparés par virgule)</label>' +
+          '<input type="text" id="rot-learners" required value="' + esc(prefill) + '" placeholder="Ex: Lucas, Chloé..." />' +
+          '<button type="submit" class="btn btn-primary" style="width:100%;">Créer le nouveau passage</button>' +
+          '</form>'
+        );
+      }
       document.addEventListener("input", function (e) {
+        if (e.target && e.target.id === "inp-param-search") {
+          state.paramSearchQuery = e.target.value;
+          var pos = e.target.selectionStart;
+          render();
+          var reInp = document.getElementById("inp-param-search");
+          if (reInp) { reInp.focus(); try { reInp.setSelectionRange(pos, pos); } catch (err) {} }
+          return;
+        }
         var f = e.target.getAttribute("data-field"); if (!f) return;
         var m = state.activeMesList.find(function (x) { return x.id === e.target.getAttribute("data-id"); });
-        if (m) { m[f] = e.target.value; saveState(); }
+        if (m) {
+          m[f] = e.target.value;
+          saveState();
+          if (f === "actions") {
+            var aPos = e.target.selectionStart;
+            render();
+            var reTa = document.querySelector('textarea[data-field="actions"][data-id="' + m.id + '"]');
+            if (reTa) { reTa.focus(); try { reTa.setSelectionRange(aPos, aPos); } catch (err2) {} }
+          }
+        }
       });
       document.addEventListener("change", function (e) {
+        if (e.target && e.target.id === "chk-balance-rem") {
+          state.session.balanceRemainder = !!e.target.checked;
+          saveState();
+          return;
+        }
         if (e.target && e.target.id === "inp-import-json" && e.target.files && e.target.files[0]) {
           var reader = new FileReader();
           reader.onload = function (ev) { try { state = Object.assign(defaultState(), JSON.parse(ev.target.result)); saveState(); render(); toast("Sauvegarde importée"); } catch (err) { toast("Fichier JSON invalide"); } };
@@ -393,10 +503,11 @@
         var form = e.target; if (!form || !form.id) return; e.preventDefault();
         if (form.id === "form-scenario") {
           var scId = form.getAttribute("data-id"), title = document.getElementById("sc-title").value.trim(), course = document.getElementById("sc-course").value, context = document.getElementById("sc-context").value.trim(), equipment = document.getElementById("sc-equipment").value.trim(), roleplayNotes = document.getElementById("sc-roleplay").value.trim();
+          var targetMinutes = parseInt((document.getElementById("sc-target-mins").value || "").replace(/[^0-9]/g, ""), 10) || 0;
           var selectedStepIds = Array.prototype.map.call(form.querySelectorAll(".sc-top-chk:checked"), function (c) { return c.value; });
           var allowedFormats = Array.prototype.map.call(form.querySelectorAll(".sc-fmt-chk:checked"), function (c) { return c.value; });
-          if (scId) { var idx = state.scenarios.findIndex(function (x) { return x.id === scId; }); if (idx !== -1) state.scenarios[idx] = Object.assign({}, state.scenarios[idx], { title: title, course: course, context: context, equipment: equipment, roleplayNotes: roleplayNotes, allowedFormats: allowedFormats, stepIds: selectedStepIds }); }
-          else { state.scenarios.unshift({ id: uid("sc"), title: title, course: course, context: context, equipment: equipment, roleplayNotes: roleplayNotes, allowedFormats: allowedFormats, stepIds: selectedStepIds }); }
+          if (scId) { var idx = state.scenarios.findIndex(function (x) { return x.id === scId; }); if (idx !== -1) state.scenarios[idx] = Object.assign({}, state.scenarios[idx], { title: title, course: course, context: context, equipment: equipment, roleplayNotes: roleplayNotes, targetMinutes: targetMinutes, allowedFormats: allowedFormats, stepIds: selectedStepIds }); }
+          else { state.scenarios.unshift({ id: uid("sc"), title: title, course: course, context: context, equipment: equipment, roleplayNotes: roleplayNotes, targetMinutes: targetMinutes, allowedFormats: allowedFormats, stepIds: selectedStepIds }); }
           closeModal(); saveState(); render(); toast(scId ? "Scénario modifié" : "Scénario créé");
         } else if (form.id === "form-top") {
           var topId = form.getAttribute("data-id"), label = document.getElementById("top-label").value.trim();
@@ -413,6 +524,17 @@
           if (!selectedIds.length) { toast("Sélectionnez au moins une MES"); return; }
           var selectedItems = state.mesHistory.filter(function (h) { return selectedIds.indexOf(h.id) !== -1; });
           closeModal(); generateSessionPdfPrintView(sessionTitle, selectedItems);
+        } else if (form.id === "form-rotate-mes") {
+          var baseMes = state.activeMesList.find(function (m) { return m.id === form.getAttribute("data-id"); });
+          var rotRaw = document.getElementById("rot-learners").value.trim();
+          if (baseMes && rotRaw) {
+            var rotGrp = rotRaw.split(/[\n,;]+/).map(function (x) { return x.trim(); }).filter(Boolean);
+            var rotFmt = (baseMes.format ? baseMes.format.split(" • ")[0] : state.session.courseType) + " • " + getFormatNameFromSize(rotGrp.length);
+            var nextMes = { id: uid("mes"), format: rotFmt, learners: rotGrp, scenarioTitle: baseMes.scenarioTitle, scenarioContext: baseMes.scenarioContext || "", scenarioEquipment: baseMes.scenarioEquipment || "", scenarioRoleplay: baseMes.scenarioRoleplay || "", targetMinutes: baseMes.targetMinutes || 0, selectedStepIds: (baseMes.selectedStepIds || []).slice(), elapsedMs: 0, running: false, startedAt: null, observations: "", actions: "", positives: "", improvements: "", debrief: "" };
+            state.activeMesList.push(nextMes);
+            state.selectedMesId = nextMes.id;
+            closeModal(); saveState(); render(); toast("Nouveau passage créé");
+          }
         }
       });
       document.addEventListener("click", function (e) {
@@ -430,14 +552,15 @@
           for (var i = list.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var tmp = list[i]; list[i] = list[j]; list[j] = tmp; }
           var sz = state.session.teamSize || 1, coursePool = state.scenarios.filter(function (s) { return s.course === state.session.courseType || s.course === "TOUS"; });
           if (!coursePool.length) coursePool = state.scenarios.slice();
+          var groups = buildBalancedGroups(list, sz, state.session.balanceRemainder !== false);
           var res = [];
-          for (var g = 0; g < list.length; g += sz) {
-            var grp = list.slice(g, g + sz);
+          for (var g = 0; g < groups.length; g++) {
+            var grp = groups[g];
             var grpFormat = grp.length === 1 ? "Solo" : (grp.length === 2 ? "Binôme" : "Trinôme");
             var compatiblePool = coursePool.filter(function (s) { return isScenarioAllowedForSize(s, grp.length); });
             var pickPool = compatiblePool.length ? compatiblePool : coursePool;
             var pick = pickPool.length ? pickPool[res.length % pickPool.length] : { title: "MES " + state.session.courseType, context: "" };
-            res.push({ id: uid("mes"), format: state.session.courseType + " • " + grpFormat, learners: grp, scenarioTitle: pick.title, scenarioContext: pick.context, scenarioEquipment: pick.equipment || "", scenarioRoleplay: pick.roleplayNotes || "", selectedStepIds: getScenarioStepIds(pick), elapsedMs: 0, running: false, startedAt: null, observations: "", actions: "", positives: "", improvements: "", debrief: "" });
+            res.push({ id: uid("mes"), format: state.session.courseType + " • " + grpFormat, learners: grp, scenarioTitle: pick.title, scenarioContext: pick.context, scenarioEquipment: pick.equipment || "", scenarioRoleplay: pick.roleplayNotes || "", targetMinutes: pick.targetMinutes || 0, selectedStepIds: getScenarioStepIds(pick), elapsedMs: 0, running: false, startedAt: null, observations: "", actions: "", positives: "", improvements: "", debrief: "" });
           }
           state.activeMesList = res; state.selectedMesId = res[0].id; state.activeTab = "conduite"; saveState(); render(); toast(res.length + " MES créée(s)");
         }
@@ -445,7 +568,7 @@
           var sc = state.scenarios.find(function (x) { return x.id === t.getAttribute("data-id"); }); if (!sc) return;
           var szL = state.session.teamSize || 1, grpFormatL = szL === 1 ? "Solo" : (szL === 2 ? "Binôme" : "Trinôme");
           if (!isScenarioAllowedForSize(sc, szL)) { toast("Scénario prévu pour : " + sc.allowedFormats.join(" / ")); }
-          var nm = { id: uid("mes"), format: state.session.courseType + " • " + grpFormatL, learners: state.session.learners.slice(0, szL), scenarioTitle: sc.title, scenarioContext: sc.context, scenarioEquipment: sc.equipment || "", scenarioRoleplay: sc.roleplayNotes || "", selectedStepIds: getScenarioStepIds(sc), elapsedMs: 0, running: false, startedAt: null, observations: "", actions: "", positives: "", improvements: "", debrief: "" };
+          var nm = { id: uid("mes"), format: state.session.courseType + " • " + grpFormatL, learners: state.session.learners.slice(0, szL), scenarioTitle: sc.title, scenarioContext: sc.context, scenarioEquipment: sc.equipment || "", scenarioRoleplay: sc.roleplayNotes || "", targetMinutes: sc.targetMinutes || 0, selectedStepIds: getScenarioStepIds(sc), elapsedMs: 0, running: false, startedAt: null, observations: "", actions: "", positives: "", improvements: "", debrief: "" };
           state.activeMesList.push(nm); state.selectedMesId = nm.id; state.activeTab = "conduite"; saveState(); render();
         }
         else if (act === "sel-mes") { state.selectedMesId = t.getAttribute("data-id"); saveState(); render(); }
@@ -487,6 +610,43 @@
         else if (act === "sc-add-inline-top") {
           var inTop = document.getElementById("sc-inline-top-input"), listBox = document.getElementById("sc-tops-list");
           if (inTop && inTop.value.trim() && listBox) { var newTopObj = { id: uid("ks"), label: inTop.value.trim() }; state.keySteps.push(newTopObj); saveState(); var lblEl = document.createElement("label"); lblEl.style.cssText = "display:flex;align-items:center;gap:8px;padding:6px 8px;margin:0;border-radius:7px;background:var(--bg-input);border:1px solid var(--border);color:var(--text);cursor:pointer;font-size:13px;"; lblEl.innerHTML = '<input type="checkbox" class="sc-top-chk" value="' + esc(newTopObj.id) + '" checked style="width:auto;margin:0;" /><span>' + esc(newTopObj.label) + '</span>'; listBox.appendChild(lblEl); inTop.value = ""; toast("Top ajouté"); }
+        }
+        else if (act === "open-rotate-mes") { showRotateMesModal(t.getAttribute("data-id")); }
+        else if (act === "edit-action-line") {
+          var mEd = state.activeMesList.find(function (x) { return x.id === t.getAttribute("data-id"); });
+          var lIdx = parseInt(t.getAttribute("data-idx"), 10);
+          if (mEd) {
+            var arrEd = (mEd.actions || "").split(/\r?\n/).filter(function (ln) { return ln.trim() !== ""; });
+            if (arrEd[lIdx] !== undefined) {
+              var updated = window.prompt("Modifier cette ligne horodatée :", arrEd[lIdx]);
+              if (updated !== null) {
+                if (updated.trim()) arrEd[lIdx] = updated.trim(); else arrEd.splice(lIdx, 1);
+                mEd.actions = arrEd.join("\n"); saveState(); render();
+              }
+            }
+          }
+        }
+        else if (act === "del-action-line") {
+          var mDel = state.activeMesList.find(function (x) { return x.id === t.getAttribute("data-id"); });
+          var dIdx = parseInt(t.getAttribute("data-idx"), 10);
+          if (mDel) {
+            var arrDel = (mDel.actions || "").split(/\r?\n/).filter(function (ln) { return ln.trim() !== ""; });
+            arrDel.splice(dIdx, 1);
+            mDel.actions = arrDel.join("\n"); saveState(); render(); toast("Top retiré");
+          }
+        }
+        else if (act === "param-filter-course") { state.paramFilterCourse = t.getAttribute("data-val") || "TOUS"; render(); }
+        else if (act === "dup-sc") {
+          var origSc = state.scenarios.find(function (x) { return x.id === t.getAttribute("data-id"); });
+          if (origSc) {
+            var copySc = Object.assign({}, origSc, {
+              id: uid("sc"),
+              title: origSc.title + " (copie)",
+              stepIds: Array.isArray(origSc.stepIds) ? origSc.stepIds.slice() : [],
+              allowedFormats: Array.isArray(origSc.allowedFormats) ? origSc.allowedFormats.slice() : []
+            });
+            state.scenarios.unshift(copySc); saveState(); render(); toast("Scénario dupliqué");
+          }
         }
         else if (act === "open-sc-modal") { showScenarioModal(t.getAttribute("data-id")); }
         else if (act === "del-sc") { var scDelId = t.getAttribute("data-id"), scObj = state.scenarios.find(function (x) { return x.id === scDelId; }); if (scObj && window.confirm("Supprimer le scénario « " + scObj.title + " » ?")) { state.scenarios = state.scenarios.filter(function (x) { return x.id !== scDelId; }); saveState(); render(); toast("Scénario supprimé"); } }
