@@ -178,6 +178,11 @@
         return state.keySteps.map(function (k) { return k.id; });
       }
       function getFormatLabel(sz) { return sz === 1 ? "Solo (1)" : (sz === 2 ? "Binôme (2)" : "Trinôme (3)"); }
+      function getFormatNameFromSize(sz) { return sz === 1 ? "Solo" : (sz === 2 ? "Binôme" : "Trinôme"); }
+      function isScenarioAllowedForSize(sc, sz) {
+        if (!sc || !Array.isArray(sc.allowedFormats) || sc.allowedFormats.length === 0) return true;
+        return sc.allowedFormats.indexOf(getFormatNameFromSize(sz)) !== -1;
+      }
       setInterval(function () {
         var els = document.querySelectorAll("[data-timer]");
         for (var i = 0; i < els.length; i++) {
@@ -291,7 +296,7 @@
         state.scenarios.forEach(function (sc) {
           var linkedIds = getScenarioStepIds(sc);
           var linkedLabels = state.keySteps.filter(function (k) { return linkedIds.indexOf(k.id) !== -1; }).map(function (k) { return k.label; });
-          html += '<div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px solid var(--border);"><div style="min-width:0;"><span class="tag">' + esc(sc.course) + '</span> <strong>' + esc(sc.title) + '</strong><div class="muted" style="margin-top:3px;">' + esc(sc.context) + '</div>' +
+          html += '<div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px solid var(--border);"><div style="min-width:0;"><span class="tag">' + esc(sc.course) + '</span> <strong>' + esc(sc.title) + '</strong>' + (Array.isArray(sc.allowedFormats) && sc.allowedFormats.length > 0 ? ' <span class="tag" style="background:rgba(34,197,94,0.16);color:#4ADE80;">' + esc(sc.allowedFormats.join(" / ")) + '</span>' : '') + '<div class="muted" style="margin-top:3px;">' + esc(sc.context) + '</div>' +
           (sc.equipment ? '<div class="muted" style="margin-top:4px;color:#FDE047;">Matériel à prévoir : ' + esc(sc.equipment) + '</div>' : "") +
           (sc.roleplayNotes ? '<div class="muted" style="margin-top:3px;color:#93C5FD;">Consignes plastrons (victime / témoin) : ' + esc(sc.roleplayNotes) + '</div>' : "") + (linkedLabels.length ? '<div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:6px;">' + linkedLabels.map(function (lbl) { return '<span class="tag" style="background:rgba(59,130,246,0.14);color:#93C5FD;font-size:10.5px;">⏱ ' + esc(lbl) + '</span>'; }).join("") + '</div>' : "") + '</div><div style="display:flex;gap:6px;flex-shrink:0;"><button type="button" class="btn btn-sm" data-act="open-sc-modal" data-id="' + esc(sc.id) + '">Modifier</button><button type="button" class="btn btn-sm btn-danger" data-act="del-sc" data-id="' + esc(sc.id) + '">Supprimer</button></div></div>';
         });
@@ -322,6 +327,14 @@
     '<div style="margin-bottom:12px;padding:10px 11px;border-radius:10px;background:rgba(15,23,42,0.55);border:1px solid var(--border);">' +
     '<label style="margin-bottom:5px;color:#93C5FD;">Consignes plastrons (victime et témoin)</label>' +
     '<textarea id="sc-roleplay" placeholder="Ex: Victime : ... / Témoin : ..." style="margin-bottom:0;min-height:68px;">' + esc(sc ? (sc.roleplayNotes || "") : "") + '</textarea>' +
+    '</div>' +
+    '<div style="margin-bottom:12px;padding:10px 11px;border-radius:10px;background:rgba(15,23,42,0.55);border:1px solid var(--border);">' +
+    '<label style="margin-bottom:5px;color:#4ADE80;">Restriction d’attribution (optionnel)</label>' +
+    '<div class="muted" style="margin-bottom:7px;">Laissez décoché si tous les formats sont possibles. Cochez Binôme et/ou Trinôme pour limiter l’attribution à ces formats.</div>' +
+    '<div style="display:flex;flex-wrap:wrap;gap:12px;">' +
+    '<label style="display:inline-flex;align-items:center;gap:6px;margin:0;color:var(--text);cursor:pointer;font-size:13px;"><input type="checkbox" class="sc-fmt-chk" value="Binôme"' + (sc && Array.isArray(sc.allowedFormats) && sc.allowedFormats.indexOf("Binôme") !== -1 ? " checked" : "") + ' style="width:auto;margin:0;" /><span>Binôme uniquement</span></label>' +
+    '<label style="display:inline-flex;align-items:center;gap:6px;margin:0;color:var(--text);cursor:pointer;font-size:13px;"><input type="checkbox" class="sc-fmt-chk" value="Trinôme"' + (sc && Array.isArray(sc.allowedFormats) && sc.allowedFormats.indexOf("Trinôme") !== -1 ? " checked" : "") + ' style="width:auto;margin:0;" /><span>Trinôme uniquement</span></label>' +
+    '</div>' +
     '</div><div style="margin-bottom:12px;padding:11px;border-radius:10px;background:rgba(15,23,42,0.65);border:1px solid var(--border);"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;flex-wrap:wrap;"><label style="margin:0;color:#93C5FD;">Top Chrono associés</label><div style="display:flex;gap:5px;"><button type="button" class="btn btn-sm btn-ghost" data-act="sc-tops-all" style="padding:3px 8px;font-size:11px;">Tout cocher</button><button type="button" class="btn btn-sm btn-ghost" data-act="sc-tops-none" style="padding:3px 8px;font-size:11px;">Aucun</button></div></div><div id="sc-tops-list" style="display:grid;grid-template-columns:1fr;gap:6px;max-height:175px;overflow-y:auto;margin-bottom:8px;">' + topsChecklistHtml + '</div><div style="display:flex;gap:6px;"><input type="text" id="sc-inline-top-input" placeholder="Nouveau Top rapide..." style="margin-bottom:0;padding:7px 9px;font-size:13px;" /><button type="button" class="btn btn-sm btn-primary" data-act="sc-add-inline-top">+ Top</button></div></div><button type="submit" class="btn btn-primary" style="width:100%;">Enregistrer le scénario</button></form>');
       }
       function showTopModal(topId) {
@@ -381,8 +394,9 @@
         if (form.id === "form-scenario") {
           var scId = form.getAttribute("data-id"), title = document.getElementById("sc-title").value.trim(), course = document.getElementById("sc-course").value, context = document.getElementById("sc-context").value.trim(), equipment = document.getElementById("sc-equipment").value.trim(), roleplayNotes = document.getElementById("sc-roleplay").value.trim();
           var selectedStepIds = Array.prototype.map.call(form.querySelectorAll(".sc-top-chk:checked"), function (c) { return c.value; });
-          if (scId) { var idx = state.scenarios.findIndex(function (x) { return x.id === scId; }); if (idx !== -1) state.scenarios[idx] = Object.assign({}, state.scenarios[idx], { title: title, course: course, context: context, equipment: equipment, roleplayNotes: roleplayNotes, stepIds: selectedStepIds }); }
-          else { state.scenarios.unshift({ id: uid("sc"), title: title, course: course, context: context, equipment: equipment, roleplayNotes: roleplayNotes, stepIds: selectedStepIds }); }
+          var allowedFormats = Array.prototype.map.call(form.querySelectorAll(".sc-fmt-chk:checked"), function (c) { return c.value; });
+          if (scId) { var idx = state.scenarios.findIndex(function (x) { return x.id === scId; }); if (idx !== -1) state.scenarios[idx] = Object.assign({}, state.scenarios[idx], { title: title, course: course, context: context, equipment: equipment, roleplayNotes: roleplayNotes, allowedFormats: allowedFormats, stepIds: selectedStepIds }); }
+          else { state.scenarios.unshift({ id: uid("sc"), title: title, course: course, context: context, equipment: equipment, roleplayNotes: roleplayNotes, allowedFormats: allowedFormats, stepIds: selectedStepIds }); }
           closeModal(); saveState(); render(); toast(scId ? "Scénario modifié" : "Scénario créé");
         } else if (form.id === "form-top") {
           var topId = form.getAttribute("data-id"), label = document.getElementById("top-label").value.trim();
@@ -414,12 +428,15 @@
         else if (act === "random-assign") {
           var list = state.session.learners.slice(); if (!list.length) { toast("Ajoutez d'abord des apprenants"); return; }
           for (var i = list.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var tmp = list[i]; list[i] = list[j]; list[j] = tmp; }
-          var sz = state.session.teamSize || 1, pool = state.scenarios.filter(function (s) { return s.course === state.session.courseType || s.course === "TOUS"; });
-          if (!pool.length) pool = state.scenarios.slice();
+          var sz = state.session.teamSize || 1, coursePool = state.scenarios.filter(function (s) { return s.course === state.session.courseType || s.course === "TOUS"; });
+          if (!coursePool.length) coursePool = state.scenarios.slice();
           var res = [];
           for (var g = 0; g < list.length; g += sz) {
-            var grp = list.slice(g, g + sz), pick = pool.length ? pool[res.length % pool.length] : { title: "MES " + state.session.courseType, context: "" };
+            var grp = list.slice(g, g + sz);
             var grpFormat = grp.length === 1 ? "Solo" : (grp.length === 2 ? "Binôme" : "Trinôme");
+            var compatiblePool = coursePool.filter(function (s) { return isScenarioAllowedForSize(s, grp.length); });
+            var pickPool = compatiblePool.length ? compatiblePool : coursePool;
+            var pick = pickPool.length ? pickPool[res.length % pickPool.length] : { title: "MES " + state.session.courseType, context: "" };
             res.push({ id: uid("mes"), format: state.session.courseType + " • " + grpFormat, learners: grp, scenarioTitle: pick.title, scenarioContext: pick.context, scenarioEquipment: pick.equipment || "", scenarioRoleplay: pick.roleplayNotes || "", selectedStepIds: getScenarioStepIds(pick), elapsedMs: 0, running: false, startedAt: null, observations: "", actions: "", positives: "", improvements: "", debrief: "" });
           }
           state.activeMesList = res; state.selectedMesId = res[0].id; state.activeTab = "conduite"; saveState(); render(); toast(res.length + " MES créée(s)");
@@ -427,6 +444,7 @@
         else if (act === "launch-sc") {
           var sc = state.scenarios.find(function (x) { return x.id === t.getAttribute("data-id"); }); if (!sc) return;
           var szL = state.session.teamSize || 1, grpFormatL = szL === 1 ? "Solo" : (szL === 2 ? "Binôme" : "Trinôme");
+          if (!isScenarioAllowedForSize(sc, szL)) { toast("Scénario prévu pour : " + sc.allowedFormats.join(" / ")); }
           var nm = { id: uid("mes"), format: state.session.courseType + " • " + grpFormatL, learners: state.session.learners.slice(0, szL), scenarioTitle: sc.title, scenarioContext: sc.context, scenarioEquipment: sc.equipment || "", scenarioRoleplay: sc.roleplayNotes || "", selectedStepIds: getScenarioStepIds(sc), elapsedMs: 0, running: false, startedAt: null, observations: "", actions: "", positives: "", improvements: "", debrief: "" };
           state.activeMesList.push(nm); state.selectedMesId = nm.id; state.activeTab = "conduite"; saveState(); render();
         }
