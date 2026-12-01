@@ -288,8 +288,7 @@
         if (s.learners.length) {
           html += '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px;">' + s.learners.map(function (n, idx) { return '<span class="tag" style="padding:5px 9px;font-size:12.5px;">' + esc(n) + ' <button type="button" data-act="rem-learner" data-idx="' + idx + '" style="background:none;border:none;color:#FCA5A5;cursor:pointer;font-weight:900;">×</button></span>'; }).join("") + '</div>';
         } else { html += '<p class="muted" style="margin:0 0 12px;">Aucun apprenant saisi pour le moment.</p>'; }
-        var balChecked = s.balanceRemainder !== false ? " checked" : "";
-        html += (teamSize > 1 ? '<label style="display:flex;align-items:center;gap:8px;margin:0 0 11px;color:var(--text);cursor:pointer;font-size:13px;"><input type="checkbox" id="chk-balance-rem"' + balChecked + ' style="width:auto;margin:0;" /><span>Équilibrer automatiquement les groupes si effectif impair (éviter un apprenant seul)</span></label>' : "") +
+        html +=
           '<div style="display:flex;flex-wrap:wrap;gap:8px;"><button type="button" class="btn btn-success" data-act="random-assign">Attribuer aléatoirement en ' + fmtLabel + '</button>' + (s.learners.length ? '<button type="button" class="btn btn-ghost btn-sm" data-act="clear-learners">Vider la liste</button>' : "") + '</div></div>' +
           '<div class="card"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;flex-wrap:wrap;"><h2 style="margin:0;font-size:16px;">2. Scénarios disponibles (' + esc(s.courseType) + ')</h2><button type="button" class="btn btn-sm btn-primary" data-act="open-sc-modal">+ Créer un scénario</button></div>';
         if (pool.length === 0) html += '<p class="muted" style="margin:0;">Aucun scénario enregistré pour <strong>' + esc(s.courseType) + '</strong>.</p>';
@@ -366,9 +365,22 @@
           var linkedIds = getScenarioStepIds(sc);
           var linkedLabels = state.keySteps.filter(function (k) { return linkedIds.indexOf(k.id) !== -1; }).map(function (k) { return k.label; });
           var tMins = parseInt(sc.targetMinutes, 10) || 0;
-          html += '<div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px solid var(--border);flex-wrap:wrap;"><div style="min-width:0;flex:1;"><span class="tag">' + esc(sc.course) + '</span> <strong>' + esc(sc.title) + '</strong>' + (tMins > 0 ? ' <span class="tag" style="background:rgba(234,179,8,0.16);color:#FDE047;">⏱ ' + tMins + ' min</span>' : '') + (Array.isArray(sc.allowedFormats) && sc.allowedFormats.length > 0 ? ' <span class="tag" style="background:rgba(34,197,94,0.16);color:#4ADE80;">' + esc(sc.allowedFormats.join(" / ")) + '</span>' : '') + '<div class="muted" style="margin-top:3px;">' + esc(sc.context) + '</div>' +
-          (sc.equipment ? '<div class="muted" style="margin-top:4px;color:#FDE047;">Matériel à prévoir : ' + esc(sc.equipment) + '</div>' : "") +
-          (sc.roleplayNotes ? '<div class="muted" style="margin-top:3px;color:#93C5FD;">Consignes plastrons (victime / témoin) : ' + esc(sc.roleplayNotes) + '</div>' : "") + (linkedLabels.length ? '<div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:6px;">' + linkedLabels.map(function (lbl) { return '<span class="tag" style="background:rgba(59,130,246,0.14);color:#93C5FD;font-size:10.5px;">⏱ ' + esc(lbl) + '</span>'; }).join("") + '</div>' : "") + '</div><div style="display:flex;flex-wrap:wrap;gap:6px;flex-shrink:0;"><button type="button" class="btn btn-sm" data-act="open-sc-modal" data-id="' + esc(sc.id) + '">Modifier</button><button type="button" class="btn btn-sm btn-ghost" data-act="dup-sc" data-id="' + esc(sc.id) + '">Dupliquer</button><button type="button" class="btn btn-sm btn-danger" data-act="del-sc" data-id="' + esc(sc.id) + '">Supprimer</button></div></div>';
+          html += '<div style="padding:11px 0;border-top:1px solid var(--border);">' +
+          '<div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:6px;">' +
+          '<span class="tag">' + esc(sc.course) + '</span>' +
+          (tMins > 0 ? '<span class="tag" style="background:rgba(234,179,8,0.16);color:#FDE047;">⏱ ' + tMins + ' min</span>' : '') +
+          (Array.isArray(sc.allowedFormats) && sc.allowedFormats.length > 0 ? '<span class="tag" style="background:rgba(34,197,94,0.16);color:#4ADE80;">' + esc(sc.allowedFormats.join(" / ")) + '</span>' : '') +
+          '</div>' +
+          '<div style="font-size:14.5px;font-weight:800;line-height:1.35;margin-bottom:4px;">' + esc(sc.title) + '</div>' +
+          '<div class="muted" style="line-height:1.4;">' + esc(sc.context) + '</div>' +
+          (sc.equipment ? '<div class="muted" style="margin-top:5px;color:#FDE047;line-height:1.35;"><strong>Matériel :</strong> ' + esc(sc.equipment) + '</div>' : "") +
+          (sc.roleplayNotes ? '<div class="muted" style="margin-top:4px;color:#93C5FD;line-height:1.35;"><strong>Plastrons :</strong> ' + esc(sc.roleplayNotes) + '</div>' : "") +
+          (linkedLabels.length ? '<div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:7px;">' + linkedLabels.map(function (lbl) { return '<span class="tag" style="background:rgba(59,130,246,0.14);color:#93C5FD;font-size:10.5px;">⏱ ' + esc(lbl) + '</span>'; }).join("") + '</div>' : "") +
+          '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:9px;">' +
+          '<button type="button" class="btn btn-sm" data-act="open-sc-modal" data-id="' + esc(sc.id) + '">Modifier</button>' +
+          '<button type="button" class="btn btn-sm btn-ghost" data-act="dup-sc" data-id="' + esc(sc.id) + '">Dupliquer</button>' +
+          '<button type="button" class="btn btn-sm btn-danger" data-act="del-sc" data-id="' + esc(sc.id) + '">Supprimer</button>' +
+          '</div></div>';
         });
         html += '</div><div class="card"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;flex-wrap:wrap;"><div><h2 style="margin:0;font-size:16px;">Gestion des Top Chrono (' + state.keySteps.length + ')</h2><p class="muted" style="margin:2px 0 0;">Boutons d’horodatage rapide pendant la MES.</p></div><button type="button" class="btn btn-sm btn-primary" data-act="open-top-modal">+ Nouveau Top</button></div>';
         state.keySteps.forEach(function (ks, idx) {
@@ -409,7 +421,7 @@
     '<label style="display:inline-flex;align-items:center;gap:6px;margin:0;color:var(--text);cursor:pointer;font-size:13px;"><input type="checkbox" class="sc-fmt-chk" value="Binôme"' + (sc && Array.isArray(sc.allowedFormats) && sc.allowedFormats.indexOf("Binôme") !== -1 ? " checked" : "") + ' style="width:auto;margin:0;" /><span>Binôme uniquement</span></label>' +
     '<label style="display:inline-flex;align-items:center;gap:6px;margin:0;color:var(--text);cursor:pointer;font-size:13px;"><input type="checkbox" class="sc-fmt-chk" value="Trinôme"' + (sc && Array.isArray(sc.allowedFormats) && sc.allowedFormats.indexOf("Trinôme") !== -1 ? " checked" : "") + ' style="width:auto;margin:0;" /><span>Trinôme uniquement</span></label>' +
     '</div>' +
-    '<div style="margin-bottom:12px;padding:11px;border-radius:10px;background:rgba(15,23,42,0.65);border:1px solid var(--border);"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;flex-wrap:wrap;"><label style="margin:0;color:#93C5FD;">Top Chrono associés</label><div style="display:flex;gap:5px;"><button type="button" class="btn btn-sm btn-ghost" data-act="sc-tops-all" style="padding:3px 8px;font-size:11px;">Tout cocher</button><button type="button" class="btn btn-sm btn-ghost" data-act="sc-tops-none" style="padding:3px 8px;font-size:11px;">Aucun</button></div></div><div id="sc-tops-list" style="display:grid;grid-template-columns:1fr;gap:6px;max-height:175px;overflow-y:auto;margin-bottom:8px;">' + topsChecklistHtml + '</div><div style="display:flex;gap:6px;"><input type="text" id="sc-inline-top-input" placeholder="Nouveau Top rapide..." style="margin-bottom:0;padding:7px 9px;font-size:13px;" /><button type="button" class="btn btn-sm btn-primary" data-act="sc-add-inline-top">+ Top</button></div></div><button type="submit" class="btn btn-primary" style="width:100%;">Enregistrer le scénario</button></form>');
+    '</div>'<div style="margin-bottom:12px;padding:11px;border-radius:10px;background:rgba(15,23,42,0.65);border:1px solid var(--border);"><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;flex-wrap:wrap;"><label style="margin:0;color:#93C5FD;">Top Chrono associés</label><div style="display:flex;gap:5px;"><button type="button" class="btn btn-sm btn-ghost" data-act="sc-tops-all" style="padding:3px 8px;font-size:11px;">Tout cocher</button><button type="button" class="btn btn-sm btn-ghost" data-act="sc-tops-none" style="padding:3px 8px;font-size:11px;">Aucun</button></div></div><div id="sc-tops-list" style="display:grid;grid-template-columns:1fr;gap:6px;max-height:175px;overflow-y:auto;margin-bottom:8px;">' + topsChecklistHtml + '</div><div style="display:flex;gap:6px;"><input type="text" id="sc-inline-top-input" placeholder="Nouveau Top rapide..." style="margin-bottom:0;padding:7px 9px;font-size:13px;" /><button type="button" class="btn btn-sm btn-primary" data-act="sc-add-inline-top">+ Top</button></div></div><button type="submit" class="btn btn-primary" style="width:100%;">Enregistrer le scénario</button></form>');
       }
       function showTopModal(topId) {
         var top = topId ? state.keySteps.find(function (x) { return x.id === topId; }) : null;
@@ -552,7 +564,7 @@
           for (var i = list.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var tmp = list[i]; list[i] = list[j]; list[j] = tmp; }
           var sz = state.session.teamSize || 1, coursePool = state.scenarios.filter(function (s) { return s.course === state.session.courseType || s.course === "TOUS"; });
           if (!coursePool.length) coursePool = state.scenarios.slice();
-          var groups = buildBalancedGroups(list, sz, state.session.balanceRemainder !== false);
+          var groups = buildBalancedGroups(list, sz, true);
           var res = [];
           for (var g = 0; g < groups.length; g++) {
             var grp = groups[g];
