@@ -124,6 +124,8 @@
     .stamped-chip button { background: none; border: none; color: #93C5FD; cursor: pointer; font-weight: 800; padding: 0 2px; font-size: 12px; }
     .stamped-chip button.del-st { color: #FCA5A5; }
     .filter-bar { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; align-items: center; }
+    .ind-card { background: rgba(15, 23, 42, 0.55); border: 1px solid var(--border); border-radius: 11px; padding: 11px 12px; margin-bottom: 10px; }
+    .ind-name { font-size: 13.5px; font-weight: 800; color: #93C5FD; margin-bottom: 7px; }
   </style>
 </head>
 <body>
@@ -195,6 +197,64 @@
       function isScenarioAllowedForSize(sc, sz) {
         if (!sc || !Array.isArray(sc.allowedFormats) || sc.allowedFormats.length === 0) return true;
         return sc.allowedFormats.indexOf(getFormatNameFromSize(sz)) !== -1;
+      }
+      function getVictimNotes(obj) {
+        if (!obj) return "";
+        if (typeof obj.victimNotes === "string" && obj.victimNotes.trim()) return obj.victimNotes.trim();
+        if (typeof obj.scenarioVictimNotes === "string" && obj.scenarioVictimNotes.trim()) return obj.scenarioVictimNotes.trim();
+        return "";
+      }
+      function getWitnessNotes(obj) {
+        if (!obj) return "";
+        if (typeof obj.witnessNotes === "string" && obj.witnessNotes.trim()) return obj.witnessNotes.trim();
+        if (typeof obj.scenarioWitnessNotes === "string" && obj.scenarioWitnessNotes.trim()) return obj.scenarioWitnessNotes.trim();
+        return "";
+      }
+      function getCombinedRoleplayDisplay(obj) {
+        var v = getVictimNotes(obj);
+        var w = getWitnessNotes(obj);
+        if (v || w) {
+          var parts = [];
+          if (v) parts.push("Victime : " + v);
+          if (w) parts.push("Témoin : " + w);
+          return parts.join(" • ");
+        }
+        return (obj && (obj.roleplayNotes || obj.scenarioRoleplay)) ? String(obj.roleplayNotes || obj.scenarioRoleplay).trim() : "";
+      }
+      function getStampedTopLabels(actionsText) {
+        var labels = [];
+        var lines = (actionsText || "").split(/\r?\n/);
+        for (var i = 0; i < lines.length; i++) {
+          var m = lines[i].trim().match(/^\[[^\]]+\]\s*(.+)$/);
+          if (m && m[1]) labels.push(m[1].trim());
+        }
+        return labels;
+      }
+      function ensureLearnerNotes(mes) {
+        if (!mes.learnerNotes || typeof mes.learnerNotes !== "object") mes.learnerNotes = {};
+        var list = mes.learners || [];
+        for (var i = 0; i < list.length; i++) {
+          var name = list[i];
+          if (!mes.learnerNotes[name]) mes.learnerNotes[name] = { positives: "", improvements: "" };
+        }
+        return mes.learnerNotes;
+      }
+      function formatLearnerNotesText(learners, notesObj) {
+        if (!Array.isArray(learners) || learners.length <= 1 || !notesObj) return "";
+        var blocks = [];
+        for (var i = 0; i < learners.length; i++) {
+          var nm = learners[i];
+          var n = notesObj[nm] || {};
+          var p = (n.positives || "").trim();
+          var imp = (n.improvements || "").trim();
+          if (p || imp) {
+            var line = "• " + nm + " :";
+            if (p) line += "\n   + Points positifs : " + p;
+            if (imp) line += "\n   - Points à reprendre : " + imp;
+            blocks.push(line);
+          }
+        }
+        return blocks.join("\n");
       }
       function isTargetReached(mes) {
         var mins = parseInt(mes && mes.targetMinutes, 10) || 0;
@@ -309,33 +369,54 @@
         var targetMins = parseInt(sel.targetMinutes, 10) || 0;
         var reached = isTargetReached(sel);
         var actionLines = (sel.actions || "").split(/\r?\n/).filter(function (ln) { return ln.trim() !== ""; });
+        var stampedLabels = getStampedTopLabels(sel.actions || "");
+        var remainingSteps = activeSteps.filter(function (ks) { return stampedLabels.indexOf(ks.label) === -1; });
         var stampedHtml = actionLines.length ? '<div class="stamped-list">' + actionLines.map(function (ln, lIdx) {
           return '<span class="stamped-chip"><span>' + esc(ln) + '</span><button type="button" data-act="edit-action-line" data-id="' + esc(sel.id) + '" data-idx="' + lIdx + '" title="Modifier ce Top">✎</button><button type="button" class="del-st" data-act="del-action-line" data-id="' + esc(sel.id) + '" data-idx="' + lIdx + '" title="Retirer ce Top">×</button></span>';
         }).join("") + '</div>' : "";
-        html += '<div class="card"><div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;margin-bottom:8px;"><div><span class="sector-pill">' + esc(sel.format) + '</span> <strong>' + esc(sel.scenarioTitle) + '</strong><div class="muted" style="margin-top:4px;">Équipe : <strong>' + esc((sel.learners || []).join(", ") || "Non attribué") + '</strong></div></div><div style="display:flex;flex-wrap:wrap;gap:6px;"><button type="button" class="btn btn-sm btn-ghost" data-act="open-mes-steps" data-id="' + esc(sel.id) + '">Filtrer les Top</button><button type="button" class="btn btn-sm" data-act="open-rotate-mes" data-id="' + esc(sel.id) + '" title="Préparer un nouveau passage avec une autre équipe">Rotation équipe</button></div></div>' +
+        var roleplayDisp = getCombinedRoleplayDisplay(sel);
+        var isTeamMode = Array.isArray(sel.learners) && sel.learners.length > 1;
+        var notesMap = ensureLearnerNotes(sel);
+        var annotationsHtml = "";
+        if (isTeamMode) {
+          annotationsHtml += '<label>Observations du formateur (ensemble de l’équipe)</label><textarea data-field="observations" data-id="' + esc(sel.id) + '">' + esc(sel.observations || "") + '</textarea>';
+          annotationsHtml += '<div style="margin-top:4px;"><label style="color:#93C5FD;margin-bottom:8px;">Annotations individuelles par apprenant</label>';
+          sel.learners.forEach(function (learnerName) {
+            var lnObj = notesMap[learnerName] || { positives: "", improvements: "" };
+            annotationsHtml += '<div class="ind-card"><div class="ind-name">' + esc(learnerName) + '</div>' +
+              '<div class="grid-2">' +
+              '<div><label>Points positifs</label><textarea data-ind-field="positives" data-learner="' + esc(learnerName) + '" data-id="' + esc(sel.id) + '" style="margin-bottom:0;min-height:66px;">' + esc(lnObj.positives || "") + '</textarea></div>' +
+              '<div><label>Points à reprendre</label><textarea data-ind-field="improvements" data-learner="' + esc(learnerName) + '" data-id="' + esc(sel.id) + '" style="margin-bottom:0;min-height:66px;">' + esc(lnObj.improvements || "") + '</textarea></div>' +
+              '</div></div>';
+          });
+          annotationsHtml += '</div>';
+        } else {
+          annotationsHtml += '<label>Observations du formateur</label><textarea data-field="observations" data-id="' + esc(sel.id) + '">' + esc(sel.observations || "") + '</textarea>' +
+            '<div class="grid-2"><div><label>Points positifs</label><textarea data-field="positives" data-id="' + esc(sel.id) + '">' + esc(sel.positives || "") + '</textarea></div><div><label>Points à reprendre</label><textarea data-field="improvements" data-id="' + esc(sel.id) + '">' + esc(sel.improvements || "") + '</textarea></div></div>';
+        }
+        html += '<div class="card"><div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;margin-bottom:8px;"><div><span class="sector-pill">' + esc(sel.format) + '</span> <strong>' + esc(sel.scenarioTitle) + '</strong><div class="muted" style="margin-top:4px;">Équipe : <strong>' + esc((sel.learners || []).join(", ") || "Non attribué") + '</strong></div></div><div style="display:flex;flex-wrap:wrap;gap:6px;"><button type="button" class="btn btn-sm btn-ghost" data-act="open-mes-steps" data-id="' + esc(sel.id) + '">Étapes chrono</button><button type="button" class="btn btn-sm" data-act="open-rotate-mes" data-id="' + esc(sel.id) + '" title="Préparer un nouveau passage avec une autre équipe">Rotation équipe</button></div></div>' +
           '<div class="muted" style="background:var(--bg-input);padding:9px;border-radius:8px;margin-bottom:12px;">' + esc(sel.scenarioContext) + '</div>' +
-          (sel.scenarioEquipment || sel.scenarioRoleplay ? '<div class="muted" style="background:rgba(15,23,42,0.75);border:1px solid var(--border);padding:9px;border-radius:8px;margin-bottom:12px;">' +
+          (sel.scenarioEquipment || roleplayDisp ? '<div class="muted" style="background:rgba(15,23,42,0.75);border:1px solid var(--border);padding:9px;border-radius:8px;margin-bottom:12px;">' +
           (sel.scenarioEquipment ? '<div style="color:#FDE047;"><strong>Matériel à prévoir :</strong> ' + esc(sel.scenarioEquipment) + '</div>' : "") +
-          (sel.scenarioRoleplay ? '<div style="margin-top:4px;color:#93C5FD;"><strong>Consignes plastrons (victime / témoin) :</strong> ' + esc(sel.scenarioRoleplay) + '</div>' : "") +
+          (roleplayDisp ? '<div style="margin-top:4px;color:#93C5FD;"><strong>Consignes plastrons :</strong> ' + esc(roleplayDisp) + '</div>' : "") +
           '</div>' : "") +
-          '<div class="chrono-sticky"><div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;"><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;"><div class="chrono-display' + (sel.running ? " running" : "") + (reached ? " target-reached" : "") + '" data-timer="' + esc(sel.id) + '">' + fmt(elapsedMs(sel)) + '</div>' + (targetMins > 0 ? '<span class="chrono-target-pill' + (reached ? " reached" : "") + '" data-target-badge="' + esc(sel.id) + '">' + (reached ? "Temps repère atteint (" + targetMins + " min)" : "Repère : " + targetMins + " min") + '</span>' : "") + '</div><div style="display:flex;gap:7px;"><button type="button" class="btn btn-sm ' + (sel.running ? "btn-amber" : "btn-success") + '" data-act="toggle-timer" data-id="' + esc(sel.id) + '">' + (sel.running ? "Pause" : "Démarrer") + '</button><button type="button" class="btn btn-sm btn-ghost" data-act="reset-timer" data-id="' + esc(sel.id) + '">RAZ</button></div></div><div class="top-chrono-grid">' + activeSteps.map(function (ks) { return '<button type="button" class="top-btn" data-act="stamp" data-id="' + esc(sel.id) + '" data-label="' + esc(ks.label) + '">+ ' + esc(ks.label) + '</button>'; }).join("") + '</div>' + stampedHtml + '</div>' +
-          '<label>Observations du formateur</label><textarea data-field="observations" data-id="' + esc(sel.id) + '">' + esc(sel.observations || "") + '</textarea>' +
-          '<div class="grid-2"><div><label>Points positifs</label><textarea data-field="positives" data-id="' + esc(sel.id) + '">' + esc(sel.positives || "") + '</textarea></div><div><label>Points à reprendre</label><textarea data-field="improvements" data-id="' + esc(sel.id) + '">' + esc(sel.improvements || "") + '</textarea></div></div>' +
-          '<label>Restitution au débriefing</label><textarea data-field="debrief" data-id="' + esc(sel.id) + '">' + esc(sel.debrief || "") + '</textarea>' +
-          '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:6px;"><button type="button" class="btn btn-primary" data-act="copy-mes" data-id="' + esc(sel.id) + '">Copier le bilan</button><button type="button" class="btn btn-success" data-act="close-mes-recap" data-id="' + esc(sel.id) + '">Clôturer la MES</button><button type="button" class="btn btn-danger btn-sm" data-act="del-mes" data-id="' + esc(sel.id) + '">Supprimer</button></div></div>';
+          '<div class="chrono-sticky"><div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;"><div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;"><div class="chrono-display' + (sel.running ? " running" : "") + (reached ? " target-reached" : "") + '" data-timer="' + esc(sel.id) + '">' + fmt(elapsedMs(sel)) + '</div>' + (targetMins > 0 ? '<span class="chrono-target-pill' + (reached ? " reached" : "") + '" data-target-badge="' + esc(sel.id) + '">' + (reached ? "Temps repère atteint (" + targetMins + " min)" : "Repère : " + targetMins + " min") + '</span>' : "") + '</div><div style="display:flex;gap:7px;"><button type="button" class="btn btn-sm ' + (sel.running ? "btn-amber" : "btn-success") + '" data-act="toggle-timer" data-id="' + esc(sel.id) + '">' + (sel.running ? "Pause" : "Démarrer") + '</button><button type="button" class="btn btn-sm btn-ghost" data-act="reset-timer" data-id="' + esc(sel.id) + '">RAZ</button></div></div><div class="top-chrono-grid">' + remainingSteps.map(function (ks) { return '<button type="button" class="top-btn" data-act="stamp" data-id="' + esc(sel.id) + '" data-label="' + esc(ks.label) + '">+ ' + esc(ks.label) + '</button>'; }).join("") + '</div>' + stampedHtml + '</div>' +
+          annotationsHtml +
+          '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;"><button type="button" class="btn btn-primary" data-act="copy-mes" data-id="' + esc(sel.id) + '">Copier le bilan</button><button type="button" class="btn btn-success" data-act="close-mes-recap" data-id="' + esc(sel.id) + '">Clôturer la MES</button><button type="button" class="btn btn-danger btn-sm" data-act="del-mes" data-id="' + esc(sel.id) + '">Supprimer</button></div></div>';
         return html;
       }
       function renderHistorique() {
         var html = '<div class="page-head"><div><h1 class="page-title">Historique des MES</h1><p class="page-desc">Bilans archivés localement avec tops chronos et annotations.</p></div>' + (state.mesHistory.length > 0 ? '<div style="display:flex;flex-wrap:wrap;gap:8px;"><button type="button" class="btn btn-primary" data-act="open-pdf-export-modal">Extraire la session en PDF</button><button type="button" class="btn btn-danger" data-act="clear-hist">Effacer tout l’historique</button></div>' : "") + '</div>';
         if (!state.mesHistory.length) return html + '<div class="card"><p class="muted" style="margin:0;">Aucune mise en situation archivée.</p></div>';
         state.mesHistory.forEach(function (h) {
-          var hasDetails = h.observations || h.actions || h.positives || h.improvements || h.debrief;
+          var indHistText = formatLearnerNotesText(h.learners, h.learnerNotes);
+          var hasDetails = h.observations || h.actions || h.positives || h.improvements || indHistText;
           html += '<div class="card"><div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start;flex-wrap:wrap;"><div>' + (h.format ? '<span class="sector-pill" style="margin-right:6px;">' + esc(h.format) + '</span>' : "") + '<strong>' + esc(h.scenarioTitle) + '</strong> (' + esc(h.duration || "00:00") + ')<div class="muted" style="margin-top:3px;">Apprenant(s) : <strong>' + esc((h.learners || []).join(", ") || "Non précisé") + '</strong> • ' + esc(h.archivedAt || "") + '</div></div><div style="display:flex;gap:6px;flex-shrink:0;"><button type="button" class="btn btn-sm" data-act="copy-hist" data-id="' + esc(h.id) + '">Copier</button><button type="button" class="btn btn-sm btn-danger" data-act="del-hist" data-id="' + esc(h.id) + '">×</button></div></div>';
           if (hasDetails) {
             html += '<div class="hist-detail-grid">';
             if (h.actions) html += '<div class="recap-block" style="margin:0;grid-column:1 / -1;"><div class="recap-label">Actions & Tops Chronos</div><div class="recap-text">' + esc(h.actions) + '</div></div>';
-            if (h.observations) html += '<div class="recap-block" style="margin:0;"><div class="recap-label">Observations</div><div class="recap-text">' + esc(h.observations) + '</div></div>';
-            if (h.debrief) html += '<div class="recap-block" style="margin:0;"><div class="recap-label">Restitution débriefing</div><div class="recap-text">' + esc(h.debrief) + '</div></div>';
+            if (h.observations) html += '<div class="recap-block" style="margin:0;grid-column:1 / -1;"><div class="recap-label">Observations</div><div class="recap-text">' + esc(h.observations) + '</div></div>';
+            if (indHistText) html += '<div class="recap-block" style="margin:0;grid-column:1 / -1;"><div class="recap-label" style="color:#93C5FD;">Annotations individuelles par apprenant</div><div class="recap-text">' + esc(indHistText) + '</div></div>';
             if (h.positives) html += '<div class="recap-block" style="margin:0;"><div class="recap-label" style="color:#4ADE80;">Points positifs</div><div class="recap-text">' + esc(h.positives) + '</div></div>';
             if (h.improvements) html += '<div class="recap-block" style="margin:0;"><div class="recap-label" style="color:#FCA5A5;">Points à reprendre</div><div class="recap-text">' + esc(h.improvements) + '</div></div>';
             html += '</div>';
@@ -373,7 +454,7 @@
           '<div style="font-size:14.5px;font-weight:800;line-height:1.35;margin-bottom:4px;">' + esc(sc.title) + '</div>' +
           '<div class="muted" style="line-height:1.4;">' + esc(sc.context) + '</div>' +
           (sc.equipment ? '<div class="muted" style="margin-top:5px;color:#FDE047;line-height:1.35;"><strong>Matériel :</strong> ' + esc(sc.equipment) + '</div>' : "") +
-          (sc.roleplayNotes ? '<div class="muted" style="margin-top:4px;color:#93C5FD;line-height:1.35;"><strong>Plastrons :</strong> ' + esc(sc.roleplayNotes) + '</div>' : "") +
+          (getCombinedRoleplayDisplay(sc) ? '<div class="muted" style="margin-top:4px;color:#93C5FD;line-height:1.35;"><strong>Plastrons :</strong> ' + esc(getCombinedRoleplayDisplay(sc)) + '</div>' : "") +
           (linkedLabels.length ? '<div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:7px;">' + linkedLabels.map(function (lbl) { return '<span class="tag" style="background:rgba(59,130,246,0.14);color:#93C5FD;font-size:10.5px;">⏱ ' + esc(lbl) + '</span>'; }).join("") + '</div>' : "") +
           '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:9px;">' +
           '<button type="button" class="btn btn-sm" data-act="open-sc-modal" data-id="' + esc(sc.id) + '">Modifier</button>' +
@@ -419,8 +500,25 @@
           '<textarea id="sc-equipment" placeholder="Ex: mannequin, DAE de formation, garrot, gants..." style="margin-bottom:0;min-height:64px;">' + esc(sc ? (sc.equipment || "") : "") + '</textarea>' +
           '</div>' +
           '<div style="margin-bottom:12px;padding:10px 11px;border-radius:10px;background:rgba(15,23,42,0.55);border:1px solid var(--border);">' +
-          '<label style="margin-bottom:5px;color:#93C5FD;">Consignes plastrons (victime et témoin)</label>' +
-          '<textarea id="sc-roleplay" placeholder="Ex: Victime : ... / Témoin : ..." style="margin-bottom:0;min-height:68px;">' + esc(sc ? (sc.roleplayNotes || "") : "") + '</textarea>' +
+          '<label style="margin-bottom:5px;color:#93C5FD;">Consignes plastrons (Victime & Témoin)</label>' +
+          '<label style="margin-bottom:4px;color:#E2E8F0;font-size:12px;">Victime</label>' +
+          '<textarea id="sc-victim-notes" placeholder="Ex: Allongée, consciente, douleur vive..." style="margin-bottom:8px;min-height:58px;">' + esc((function () {
+            if (!sc) return "";
+            var v = getVictimNotes(sc);
+            if (v) return v;
+            var raw = sc.roleplayNotes || "";
+            var mV = raw.match(/Victime\s*:\s*([^/\n]+)/i);
+            return mV ? mV[1].trim() : "";
+          })()) + '</textarea>' +
+          '<label style="margin-bottom:4px;color:#E2E8F0;font-size:12px;">Témoin</label>' +
+          '<textarea id="sc-witness-notes" placeholder="Ex: À proximité, peut appeler les secours ou chercher le DAE..." style="margin-bottom:0;min-height:58px;">' + esc((function () {
+            if (!sc) return "";
+            var w = getWitnessNotes(sc);
+            if (w) return w;
+            var raw = sc.roleplayNotes || "";
+            var mW = raw.match(/T[ée]moin\s*:\s*(.+)$/i);
+            return mW ? mW[1].trim() : "";
+          })()) + '</textarea>' +
           '</div>' +
           '<div style="margin-bottom:12px;padding:10px 11px;border-radius:10px;background:rgba(15,23,42,0.55);border:1px solid var(--border);">' +
           '<label style="margin-bottom:5px;color:#4ADE80;">Restriction d’attribution (optionnel)</label>' +
@@ -441,12 +539,16 @@
       function showMesRecapModal(mesId) {
         var mes = state.activeMesList.find(function (m) { return m.id === mesId; }); if (!mes) return;
         var dur = fmt(elapsedMs(mes));
+        var isTeam = Array.isArray(mes.learners) && mes.learners.length > 1;
+        var indText = formatLearnerNotesText(mes.learners, mes.learnerNotes);
+        var pointsBlock = isTeam
+          ? '<div class="recap-block"><div class="recap-label" style="color:#93C5FD;">Annotations individuelles par apprenant</div><div class="recap-text">' + (indText ? esc(indText) : '<span class="muted">Aucune annotation individuelle.</span>') + '</div></div>'
+          : '<div class="grid-2"><div class="recap-block"><div class="recap-label" style="color:#4ADE80;">Points positifs</div><div class="recap-text">' + (mes.positives && mes.positives.trim() ? esc(mes.positives.trim()) : '<span class="muted">—</span>') + '</div></div><div class="recap-block"><div class="recap-label" style="color:#FCA5A5;">Points à reprendre</div><div class="recap-text">' + (mes.improvements && mes.improvements.trim() ? esc(mes.improvements.trim()) : '<span class="muted">—</span>') + '</div></div></div>';
         openModal("Récapitulatif de débriefing — Clôture MES",
           '<div style="margin-bottom:12px;"><span class="sector-pill">' + esc(mes.format || "MES") + '</span> <strong style="font-size:15.5px;">' + esc(mes.scenarioTitle) + '</strong><div class="muted" style="margin-top:4px;">Apprenant(s) : <strong>' + esc((mes.learners || []).join(", ") || "Non attribué") + '</strong> • Durée : <strong>' + esc(dur) + '</strong></div></div>' +
           '<div class="recap-block"><div class="recap-label">Actions réalisées & Tops Chronos</div><div class="recap-text">' + (mes.actions && mes.actions.trim() ? esc(mes.actions.trim()) : '<span class="muted">Aucun top chrono relevé.</span>') + '</div></div>' +
           '<div class="recap-block"><div class="recap-label">Observations du formateur</div><div class="recap-text">' + (mes.observations && mes.observations.trim() ? esc(mes.observations.trim()) : '<span class="muted">Aucune observation.</span>') + '</div></div>' +
-          '<div class="grid-2"><div class="recap-block"><div class="recap-label" style="color:#4ADE80;">Points positifs</div><div class="recap-text">' + (mes.positives && mes.positives.trim() ? esc(mes.positives.trim()) : '<span class="muted">—</span>') + '</div></div><div class="recap-block"><div class="recap-label" style="color:#FCA5A5;">Points à reprendre</div><div class="recap-text">' + (mes.improvements && mes.improvements.trim() ? esc(mes.improvements.trim()) : '<span class="muted">—</span>') + '</div></div></div>' +
-          '<div class="recap-block"><div class="recap-label">Restitution au débriefing</div><div class="recap-text">' + (mes.debrief && mes.debrief.trim() ? esc(mes.debrief.trim()) : '<span class="muted">—</span>') + '</div></div>' +
+          pointsBlock +
           '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;padding-top:12px;border-top:1px solid var(--border);"><button type="button" class="btn btn-success" style="flex:1;min-width:140px;" data-act="confirm-archive-mes" data-id="' + esc(mes.id) + '">Archiver dans l’historique</button><button type="button" class="btn btn-danger" style="flex:1;min-width:140px;" data-act="confirm-delete-mes" data-id="' + esc(mes.id) + '">Supprimer la MES</button></div>' +
           '<div style="text-align:center;margin-top:8px;"><button type="button" class="btn btn-sm btn-ghost" data-act="close-modal">Revenir à la conduite</button></div>');
       }
@@ -461,7 +563,11 @@
       function generateSessionPdfPrintView(sessionTitle, selectedItems) {
         var nowStr = new Date().toLocaleDateString("fr-FR") + " à " + new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
         var cardsHtml = selectedItems.map(function (h, i) {
-          return '<div style="border:1px solid #CBD5E1;border-radius:10px;padding:14px;margin-bottom:16px;page-break-inside:avoid;background:#F8FAFC;"><div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px;border-bottom:1px solid #CBD5E1;padding-bottom:7px;margin-bottom:8px;font-size:14.5px;"><div><span style="background:#0B1E3D;color:#fff;padding:2px 7px;border-radius:5px;font-size:11px;font-weight:800;">MES #' + (i + 1) + '</span> <strong>' + esc(h.scenarioTitle) + '</strong></div><div style="font-size:12px;color:#475569;">Durée : <strong>' + esc(h.duration || "00:00") + '</strong> • ' + esc(h.archivedAt || "") + '</div></div><div style="margin-bottom:10px;font-size:13px;">Apprenant(s) : <strong>' + esc((h.learners || []).join(", ") || "N/C") + '</strong></div><div style="background:#fff;border:1px solid #E2E8F0;border-radius:7px;padding:8px 10px;margin-bottom:8px;"><div style="font-size:11px;font-weight:800;text-transform:uppercase;color:#1E3A8A;margin-bottom:3px;">Actions & Tops Chronos</div><div style="white-space:pre-wrap;font-size:12.5px;">' + esc(h.actions || "—") + '</div></div><div style="background:#fff;border:1px solid #E2E8F0;border-radius:7px;padding:8px 10px;margin-bottom:8px;"><div style="font-size:11px;font-weight:800;text-transform:uppercase;color:#1E3A8A;margin-bottom:3px;">Observations</div><div style="white-space:pre-wrap;font-size:12.5px;">' + esc(h.observations || "—") + '</div></div><div style="background:#fff;border:1px solid #E2E8F0;border-radius:7px;padding:8px 10px;margin-bottom:8px;"><div style="font-size:11px;font-weight:800;text-transform:uppercase;color:#15803D;margin-bottom:3px;">Points positifs</div><div style="white-space:pre-wrap;font-size:12.5px;">' + esc(h.positives || "—") + '</div></div><div style="background:#fff;border:1px solid #E2E8F0;border-radius:7px;padding:8px 10px;margin-bottom:8px;"><div style="font-size:11px;font-weight:800;text-transform:uppercase;color:#B91C1C;margin-bottom:3px;">Points à reprendre</div><div style="white-space:pre-wrap;font-size:12.5px;">' + esc(h.improvements || "—") + '</div></div><div style="background:#fff;border:1px solid #E2E8F0;border-radius:7px;padding:8px 10px;"><div style="font-size:11px;font-weight:800;text-transform:uppercase;color:#1E3A8A;margin-bottom:3px;">Débriefing</div><div style="white-space:pre-wrap;font-size:12.5px;">' + esc(h.debrief || "—") + '</div></div></div>';
+          var indPdf = formatLearnerNotesText(h.learners, h.learnerNotes);
+          var pdfPtsHtml = (Array.isArray(h.learners) && h.learners.length > 1)
+            ? ('<div style="background:#fff;border:1px solid #E2E8F0;border-radius:7px;padding:8px 10px;margin-bottom:8px;"><div style="font-size:11px;font-weight:800;text-transform:uppercase;color:#1E3A8A;margin-bottom:3px;">Annotations individuelles par apprenant</div><div style="white-space:pre-wrap;font-size:12.5px;">' + esc(indPdf || "—") + '</div></div>')
+            : ('<div style="background:#fff;border:1px solid #E2E8F0;border-radius:7px;padding:8px 10px;margin-bottom:8px;"><div style="font-size:11px;font-weight:800;text-transform:uppercase;color:#15803D;margin-bottom:3px;">Points positifs</div><div style="white-space:pre-wrap;font-size:12.5px;">' + esc(h.positives || "—") + '</div></div><div style="background:#fff;border:1px solid #E2E8F0;border-radius:7px;padding:8px 10px;"><div style="font-size:11px;font-weight:800;text-transform:uppercase;color:#B91C1C;margin-bottom:3px;">Points à reprendre</div><div style="white-space:pre-wrap;font-size:12.5px;">' + esc(h.improvements || "—") + '</div></div>');
+          return '<div style="border:1px solid #CBD5E1;border-radius:10px;padding:14px;margin-bottom:16px;page-break-inside:avoid;background:#F8FAFC;"><div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px;border-bottom:1px solid #CBD5E1;padding-bottom:7px;margin-bottom:8px;font-size:14.5px;"><div><span style="background:#0B1E3D;color:#fff;padding:2px 7px;border-radius:5px;font-size:11px;font-weight:800;">MES #' + (i + 1) + '</span> <strong>' + esc(h.scenarioTitle) + '</strong></div><div style="font-size:12px;color:#475569;">Durée : <strong>' + esc(h.duration || "00:00") + '</strong> • ' + esc(h.archivedAt || "") + '</div></div><div style="margin-bottom:10px;font-size:13px;">Apprenant(s) : <strong>' + esc((h.learners || []).join(", ") || "N/C") + '</strong></div><div style="background:#fff;border:1px solid #E2E8F0;border-radius:7px;padding:8px 10px;margin-bottom:8px;"><div style="font-size:11px;font-weight:800;text-transform:uppercase;color:#1E3A8A;margin-bottom:3px;">Actions & Tops Chronos</div><div style="white-space:pre-wrap;font-size:12.5px;">' + esc(h.actions || "—") + '</div></div><div style="background:#fff;border:1px solid #E2E8F0;border-radius:7px;padding:8px 10px;margin-bottom:8px;"><div style="font-size:11px;font-weight:800;text-transform:uppercase;color:#1E3A8A;margin-bottom:3px;">Observations</div><div style="white-space:pre-wrap;font-size:12.5px;">' + esc(h.observations || "—") + '</div></div>' + pdfPtsHtml + '</div>';
         }).join("");
         var closeTag = "</" + "script>";
         var printDoc = '<!DOCTYPE html><html lang="fr"><head><meta charset="UTF-8" /><title>' + esc(sessionTitle) + '</title><style>body{font-family:Arial,Helvetica,sans-serif;color:#0F172A;margin:0;padding:20px;background:#fff;font-size:13px;line-height:1.45;}.no-print-bar{background:#0B1E3D;color:#fff;padding:10px 14px;border-radius:8px;margin-bottom:16px;display:flex;justify-content:space-between;align-items:center;}.print-btn{background:#22C55E;color:#052e16;border:none;padding:8px 14px;border-radius:6px;font-weight:800;cursor:pointer;}@media print{.no-print-bar{display:none!important;}body{padding:0;}}</style></head><body><div class="no-print-bar"><span>Compte-rendu PDF (' + selectedItems.length + ' MES)</span><button class="print-btn" onclick="window.print()">Enregistrer en PDF / Imprimer</button></div><div style="border-bottom:3px solid #0B1E3D;padding-bottom:12px;margin-bottom:18px;display:flex;justify-content:space-between;align-items:flex-end;"><div><div style="font-size:11px;font-weight:800;color:#1E3A8A;text-transform:uppercase;">Conduite de formation secourisme</div><h1 style="margin:4px 0 0;font-size:20px;font-weight:900;color:#0B1E3D;">' + esc(sessionTitle) + '</h1></div><div style="font-size:12px;color:#475569;text-align:right;">Édité le ' + esc(nowStr) + '</div></div>' + cardsHtml + '<script>window.onload=function(){setTimeout(function(){window.print();},250);};' + closeTag + '</body></html>';
@@ -497,12 +603,23 @@
           if (reInp) { reInp.focus(); try { reInp.setSelectionRange(pos, pos); } catch (err) {} }
           return;
         }
+        var indF = e.target.getAttribute("data-ind-field");
+        if (indF) {
+          var mInd = state.activeMesList.find(function (x) { return x.id === e.target.getAttribute("data-id"); });
+          var lName = e.target.getAttribute("data-learner");
+          if (mInd && lName) {
+            var map = ensureLearnerNotes(mInd);
+            if (!map[lName]) map[lName] = { positives: "", improvements: "" };
+            map[lName][indF] = e.target.value;
+            saveState();
+          }
+          return;
+        }
         var f = e.target.getAttribute("data-field"); if (!f) return;
         var m = state.activeMesList.find(function (x) { return x.id === e.target.getAttribute("data-id"); });
         if (m) {
           m[f] = e.target.value;
           saveState();
-
         }
       });
       document.addEventListener("change", function (e) {
@@ -520,12 +637,19 @@
       document.addEventListener("submit", function (e) {
         var form = e.target; if (!form || !form.id) return; e.preventDefault();
         if (form.id === "form-scenario") {
-          var scId = form.getAttribute("data-id"), title = document.getElementById("sc-title").value.trim(), course = document.getElementById("sc-course").value, context = document.getElementById("sc-context").value.trim(), equipment = document.getElementById("sc-equipment").value.trim(), roleplayNotes = document.getElementById("sc-roleplay").value.trim();
+          var scId = form.getAttribute("data-id"), title = document.getElementById("sc-title").value.trim(), course = document.getElementById("sc-course").value, context = document.getElementById("sc-context").value.trim(), equipment = document.getElementById("sc-equipment").value.trim();
+          var victimNotes = document.getElementById("sc-victim-notes").value.trim();
+          var witnessNotes = document.getElementById("sc-witness-notes").value.trim();
+          var combinedRp = [];
+          if (victimNotes) combinedRp.push("Victime : " + victimNotes);
+          if (witnessNotes) combinedRp.push("Témoin : " + witnessNotes);
+          var roleplayNotes = combinedRp.join(" / ");
           var targetMinutes = parseInt((document.getElementById("sc-target-mins").value || "").replace(/[^0-9]/g, ""), 10) || 0;
           var selectedStepIds = Array.prototype.map.call(form.querySelectorAll(".sc-top-chk:checked"), function (c) { return c.value; });
           var allowedFormats = Array.prototype.map.call(form.querySelectorAll(".sc-fmt-chk:checked"), function (c) { return c.value; });
-          if (scId) { var idx = state.scenarios.findIndex(function (x) { return x.id === scId; }); if (idx !== -1) state.scenarios[idx] = Object.assign({}, state.scenarios[idx], { title: title, course: course, context: context, equipment: equipment, roleplayNotes: roleplayNotes, targetMinutes: targetMinutes, allowedFormats: allowedFormats, stepIds: selectedStepIds }); }
-          else { state.scenarios.unshift({ id: uid("sc"), title: title, course: course, context: context, equipment: equipment, roleplayNotes: roleplayNotes, targetMinutes: targetMinutes, allowedFormats: allowedFormats, stepIds: selectedStepIds }); }
+          var scPayload = { title: title, course: course, context: context, equipment: equipment, victimNotes: victimNotes, witnessNotes: witnessNotes, roleplayNotes: roleplayNotes, targetMinutes: targetMinutes, allowedFormats: allowedFormats, stepIds: selectedStepIds };
+          if (scId) { var idx = state.scenarios.findIndex(function (x) { return x.id === scId; }); if (idx !== -1) state.scenarios[idx] = Object.assign({}, state.scenarios[idx], scPayload); }
+          else { state.scenarios.unshift(Object.assign({ id: uid("sc") }, scPayload)); }
           closeModal(); saveState(); render(); toast(scId ? "Scénario modifié" : "Scénario créé");
         } else if (form.id === "form-top") {
           var topId = form.getAttribute("data-id"), label = document.getElementById("top-label").value.trim();
@@ -548,7 +672,7 @@
           if (baseMes && rotRaw) {
             var rotGrp = rotRaw.split(/[\n,;]+/).map(function (x) { return x.trim(); }).filter(Boolean);
             var rotFmt = (baseMes.format ? baseMes.format.split(" • ")[0] : state.session.courseType) + " • " + getFormatNameFromSize(rotGrp.length);
-            var nextMes = { id: uid("mes"), format: rotFmt, learners: rotGrp, scenarioTitle: baseMes.scenarioTitle, scenarioContext: baseMes.scenarioContext || "", scenarioEquipment: baseMes.scenarioEquipment || "", scenarioRoleplay: baseMes.scenarioRoleplay || "", targetMinutes: baseMes.targetMinutes || 0, selectedStepIds: (baseMes.selectedStepIds || []).slice(), elapsedMs: 0, running: false, startedAt: null, observations: "", actions: "", positives: "", improvements: "", debrief: "" };
+            var nextMes = { id: uid("mes"), format: rotFmt, learners: rotGrp, scenarioTitle: baseMes.scenarioTitle, scenarioContext: baseMes.scenarioContext || "", scenarioEquipment: baseMes.scenarioEquipment || "", scenarioVictimNotes: baseMes.scenarioVictimNotes || "", scenarioWitnessNotes: baseMes.scenarioWitnessNotes || "", scenarioRoleplay: baseMes.scenarioRoleplay || "", targetMinutes: baseMes.targetMinutes || 0, learnerNotes: {}, selectedStepIds: (baseMes.selectedStepIds || []).slice(), elapsedMs: 0, running: false, startedAt: null, observations: "", actions: "", positives: "", improvements: "", debrief: "" };
             state.activeMesList.push(nextMes);
             state.selectedMesId = nextMes.id;
             closeModal(); saveState(); render(); toast("Nouveau passage créé");
@@ -578,7 +702,7 @@
             var compatiblePool = coursePool.filter(function (s) { return isScenarioAllowedForSize(s, grp.length); });
             var pickPool = compatiblePool.length ? compatiblePool : coursePool;
             var pick = pickPool.length ? pickPool[res.length % pickPool.length] : { title: "MES " + state.session.courseType, context: "" };
-            res.push({ id: uid("mes"), format: state.session.courseType + " • " + grpFormat, learners: grp, scenarioTitle: pick.title, scenarioContext: pick.context, scenarioEquipment: pick.equipment || "", scenarioRoleplay: pick.roleplayNotes || "", targetMinutes: pick.targetMinutes || 0, selectedStepIds: getScenarioStepIds(pick), elapsedMs: 0, running: false, startedAt: null, observations: "", actions: "", positives: "", improvements: "", debrief: "" });
+            res.push({ id: uid("mes"), format: state.session.courseType + " • " + grpFormat, learners: grp, scenarioTitle: pick.title, scenarioContext: pick.context, scenarioEquipment: pick.equipment || "", scenarioVictimNotes: getVictimNotes(pick), scenarioWitnessNotes: getWitnessNotes(pick), scenarioRoleplay: getCombinedRoleplayDisplay(pick), targetMinutes: pick.targetMinutes || 0, learnerNotes: {}, selectedStepIds: getScenarioStepIds(pick), elapsedMs: 0, running: false, startedAt: null, observations: "", actions: "", positives: "", improvements: "", debrief: "" });
           }
           state.activeMesList = res; state.selectedMesId = res[0].id; state.activeTab = "conduite"; saveState(); render(); toast(res.length + " MES créée(s)");
         }
@@ -586,7 +710,7 @@
           var sc = state.scenarios.find(function (x) { return x.id === t.getAttribute("data-id"); }); if (!sc) return;
           var szL = state.session.teamSize || 1, grpFormatL = szL === 1 ? "Solo" : (szL === 2 ? "Binôme" : "Trinôme");
           if (!isScenarioAllowedForSize(sc, szL)) { toast("Scénario prévu pour : " + sc.allowedFormats.join(" / ")); }
-          var nm = { id: uid("mes"), format: state.session.courseType + " • " + grpFormatL, learners: state.session.learners.slice(0, szL), scenarioTitle: sc.title, scenarioContext: sc.context, scenarioEquipment: sc.equipment || "", scenarioRoleplay: sc.roleplayNotes || "", targetMinutes: sc.targetMinutes || 0, selectedStepIds: getScenarioStepIds(sc), elapsedMs: 0, running: false, startedAt: null, observations: "", actions: "", positives: "", improvements: "", debrief: "" };
+          var nm = { id: uid("mes"), format: state.session.courseType + " • " + grpFormatL, learners: state.session.learners.slice(0, szL), scenarioTitle: sc.title, scenarioContext: sc.context, scenarioEquipment: sc.equipment || "", scenarioVictimNotes: getVictimNotes(sc), scenarioWitnessNotes: getWitnessNotes(sc), scenarioRoleplay: getCombinedRoleplayDisplay(sc), targetMinutes: sc.targetMinutes || 0, learnerNotes: {}, selectedStepIds: getScenarioStepIds(sc), elapsedMs: 0, running: false, startedAt: null, observations: "", actions: "", positives: "", improvements: "", debrief: "" };
           state.activeMesList.push(nm); state.selectedMesId = nm.id; state.activeTab = "conduite"; saveState(); render();
         }
         else if (act === "sel-mes") { state.selectedMesId = t.getAttribute("data-id"); saveState(); render(); }
@@ -599,7 +723,14 @@
         }
         else if (act === "copy-mes") {
           var m4 = state.activeMesList.find(function (x) { return x.id === t.getAttribute("data-id"); });
-          if (m4 && navigator.clipboard) { navigator.clipboard.writeText("BILAN MES CONDUITE DE FORMATION SECOURISME\nScénario : " + m4.scenarioTitle + "\nÉquipe : " + ((m4.learners || []).join(", ") || "N/C") + "\nDurée : " + fmt(elapsedMs(m4)) + "\nObservations : " + (m4.observations || "-") + "\nActions réalisées :\n" + (m4.actions || "-") + "\nPoints positifs : " + (m4.positives || "-") + "\nPoints à reprendre : " + (m4.improvements || "-") + "\nDébriefing : " + (m4.debrief || "-")); toast("Bilan copié"); }
+          if (m4 && navigator.clipboard) {
+            var indCopy = formatLearnerNotesText(m4.learners, m4.learnerNotes);
+            var ptsCopy = (Array.isArray(m4.learners) && m4.learners.length > 1)
+              ? ("Annotations individuelles :\n" + (indCopy || "-"))
+              : ("Points positifs : " + (m4.positives || "-") + "\nPoints à reprendre : " + (m4.improvements || "-"));
+            navigator.clipboard.writeText("BILAN MES CONDUITE DE FORMATION SECOURISME\nScénario : " + m4.scenarioTitle + "\nÉquipe : " + ((m4.learners || []).join(", ") || "N/C") + "\nDurée : " + fmt(elapsedMs(m4)) + "\nObservations : " + (m4.observations || "-") + "\nActions réalisées :\n" + (m4.actions || "-") + "\n" + ptsCopy);
+            toast("Bilan copié");
+          }
         }
         else if (act === "close-mes-recap") {
           var mClose = state.activeMesList.find(function (x) { return x.id === t.getAttribute("data-id"); });
@@ -607,7 +738,7 @@
         }
         else if (act === "confirm-archive-mes") {
           var idx = state.activeMesList.findIndex(function (x) { return x.id === t.getAttribute("data-id"); });
-          if (idx !== -1) { var item = state.activeMesList[idx]; state.mesHistory.unshift({ id: item.id, format: item.format || "", scenarioTitle: item.scenarioTitle, scenarioContext: item.scenarioContext || "", learners: item.learners || [], duration: fmt(elapsedMs(item)), observations: item.observations || "", actions: item.actions || "", positives: item.positives || "", improvements: item.improvements || "", debrief: item.debrief || "", archivedAt: new Date().toLocaleDateString("fr-FR") }); state.activeMesList.splice(idx, 1); state.selectedMesId = state.activeMesList[0] ? state.activeMesList[0].id : null; closeModal(); saveState(); render(); toast("MES archivée"); }
+          if (idx !== -1) { var item = state.activeMesList[idx]; state.mesHistory.unshift({ id: item.id, format: item.format || "", scenarioTitle: item.scenarioTitle, scenarioContext: item.scenarioContext || "", learners: item.learners || [], learnerNotes: item.learnerNotes ? JSON.parse(JSON.stringify(item.learnerNotes)) : {}, duration: fmt(elapsedMs(item)), observations: item.observations || "", actions: item.actions || "", positives: item.positives || "", improvements: item.improvements || "", debrief: item.debrief || "", archivedAt: new Date().toLocaleDateString("fr-FR") }); state.activeMesList.splice(idx, 1); state.selectedMesId = state.activeMesList[0] ? state.activeMesList[0].id : null; closeModal(); saveState(); render(); toast("MES archivée"); }
         }
         else if (act === "confirm-delete-mes" || act === "del-mes") {
           var delId = t.getAttribute("data-id");
@@ -619,7 +750,7 @@
         else if (act === "pdf-select-none") { var bNone = document.getElementById("pdf-mes-list"); if (bNone) bNone.querySelectorAll(".pdf-mes-chk").forEach(function (c) { c.checked = false; }); }
         else if (act === "copy-hist") {
           var h = state.mesHistory.find(function (x) { return x.id === t.getAttribute("data-id"); });
-          if (h && navigator.clipboard) { navigator.clipboard.writeText("BILAN MES — " + h.scenarioTitle + " (" + (h.duration || "00:00") + ")\nApprenant(s) : " + ((h.learners || []).join(", ") || "N/C") + "\nActions & Tops Chronos :\n" + (h.actions || "-") + "\nObservations : " + (h.observations || "-") + "\nPoints positifs : " + (h.positives || "-") + "\nPoints à reprendre : " + (h.improvements || "-") + "\nDébriefing : " + (h.debrief || "-")); toast("Bilan copié"); }
+          if (h && navigator.clipboard) { var indH = formatLearnerNotesText(h.learners, h.learnerNotes); var ptsH = (Array.isArray(h.learners) && h.learners.length > 1) ? ("Annotations individuelles :\n" + (indH || "-")) : ("Points positifs : " + (h.positives || "-") + "\nPoints à reprendre : " + (h.improvements || "-")); navigator.clipboard.writeText("BILAN MES — " + h.scenarioTitle + " (" + (h.duration || "00:00") + ")\nApprenant(s) : " + ((h.learners || []).join(", ") || "N/C") + "\nActions & Tops Chronos :\n" + (h.actions || "-") + "\nObservations : " + (h.observations || "-") + "\n" + ptsH); toast("Bilan copié"); }
         }
         else if (act === "del-hist") { state.mesHistory = state.mesHistory.filter(function (x) { return x.id !== t.getAttribute("data-id"); }); saveState(); render(); }
         else if (act === "clear-hist") { if (window.confirm("Effacer tout l’historique des MES archivées ? Cette action est irréversible.")) { state.mesHistory = []; saveState(); render(); toast("Historique effacé"); } }
