@@ -124,8 +124,19 @@
     .stamped-chip button { background: none; border: none; color: #93C5FD; cursor: pointer; font-weight: 800; padding: 0 2px; font-size: 12px; }
     .stamped-chip button.del-st { color: #FCA5A5; }
     .filter-bar { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; align-items: center; }
-    .ind-card { background: rgba(15, 23, 42, 0.55); border: 1px solid var(--border); border-radius: 11px; padding: 11px 12px; margin-bottom: 10px; }
-    .ind-name { font-size: 13.5px; font-weight: 800; color: #93C5FD; margin-bottom: 7px; }
+    .ind-group-box { background: rgba(24, 18, 48, 0.55); border: 1.5px solid rgba(168, 85, 247, 0.55); border-radius: 13px; padding: 13px; margin-top: 8px; margin-bottom: 12px; }
+    .ind-group-title { font-size: 15px; font-weight: 800; color: #C084FC; line-height: 1.3; margin: 0 0 4px; }
+    .ind-group-sub { font-size: 12.5px; color: var(--text-muted); margin: 0 0 11px; line-height: 1.35; }
+    .ind-card { background: rgba(13, 19, 34, 0.72); border: 1px solid rgba(139, 92, 246, 0.35); border-radius: 11px; padding: 11px 12px; margin-bottom: 10px; }
+    .ind-card:last-child { margin-bottom: 0; }
+    .ind-name { font-size: 14px; font-weight: 800; color: #C084FC; margin-bottom: 8px; }
+    .ind-lbl-pos { color: #4ADE80 !important; font-size: 12.5px !important; font-weight: 800 !important; margin-bottom: 5px !important; }
+    .ind-lbl-imp { color: #F87171 !important; font-size: 12.5px !important; font-weight: 800 !important; margin-bottom: 5px !important; }
+    .recap-ind-box { background: rgba(24, 18, 48, 0.55); border: 1.5px solid rgba(168, 85, 247, 0.55); border-radius: 12px; padding: 12px; margin-bottom: 9px; }
+    .recap-ind-title { font-size: 14.5px; font-weight: 800; color: #C084FC; margin: 0 0 8px; line-height: 1.3; }
+    .recap-ind-learner { background: rgba(13, 19, 34, 0.72); border: 1px solid rgba(139, 92, 246, 0.35); border-radius: 9px; padding: 9px 11px; margin-bottom: 8px; }
+    .recap-ind-learner:last-child { margin-bottom: 0; }
+    .recap-ind-name { font-size: 13.5px; font-weight: 800; color: #C084FC; margin-bottom: 4px; }
   </style>
 </head>
 <body>
@@ -256,6 +267,31 @@
         }
         return blocks.join("\n");
       }
+      function getFiliereLabel(mesOrFmt) {
+        if (!mesOrFmt) return "";
+        if (typeof mesOrFmt === "string") {
+          return mesOrFmt.split(" • ")[0].trim();
+        }
+        if (mesOrFmt.format) return String(mesOrFmt.format).split(" • ")[0].trim();
+        return "";
+      }
+      function renderRecapIndividualHtml(learners, notesObj, formatStr) {
+        if (!Array.isArray(learners) || learners.length <= 1) return "";
+        var fil = getFiliereLabel(formatStr);
+        var heading = "Annotations individuelles par apprenant" + (fil ? " (" + esc(fil) + ")" : "");
+        var map = notesObj && typeof notesObj === "object" ? notesObj : {};
+        var itemsHtml = learners.map(function (nm) {
+          var n = map[nm] || {};
+          var p = (n.positives || "").trim();
+          var imp = (n.improvements || "").trim();
+          return '<div class="recap-ind-learner">' +
+            '<div class="recap-ind-name">' + esc(nm) + '</div>' +
+            '<div style="font-size:13px;line-height:1.45;"><strong style="color:#4ADE80;">Points positifs :</strong> ' + (p ? esc(p) : '<span class="muted">—</span>') + '</div>' +
+            '<div style="font-size:13px;line-height:1.45;margin-top:2px;"><strong style="color:#F87171;">Points à reprendre :</strong> ' + (imp ? esc(imp) : '<span class="muted">—</span>') + '</div>' +
+            '</div>';
+        }).join("");
+        return '<div class="recap-ind-box"><div class="recap-ind-title">' + esc(heading) + '</div>' + itemsHtml + '</div>';
+      }
       function isTargetReached(mes) {
         var mins = parseInt(mes && mes.targetMinutes, 10) || 0;
         return mins > 0 && elapsedMs(mes) >= mins * 60000;
@@ -379,15 +415,16 @@
         var notesMap = ensureLearnerNotes(sel);
         var annotationsHtml = "";
         if (isTeamMode) {
+          var filLabel = getFiliereLabel(sel);
+          var groupTitle = "Annotations individuelles par apprenant" + (filLabel ? " (" + filLabel + ")" : "");
           annotationsHtml += '<label>Observations du formateur (ensemble de l’équipe)</label><textarea data-field="observations" data-id="' + esc(sel.id) + '">' + esc(sel.observations || "") + '</textarea>';
-          annotationsHtml += '<div style="margin-top:4px;"><label style="color:#93C5FD;margin-bottom:8px;">Annotations individuelles par apprenant</label>';
+          annotationsHtml += '<div class="ind-group-box"><div class="ind-group-title">' + esc(groupTitle) + '</div><div class="ind-group-sub">Points positifs et points à reprendre propres à chaque membre de l’équipe.</div>';
           sel.learners.forEach(function (learnerName) {
             var lnObj = notesMap[learnerName] || { positives: "", improvements: "" };
             annotationsHtml += '<div class="ind-card"><div class="ind-name">' + esc(learnerName) + '</div>' +
-              '<div class="grid-2">' +
-              '<div><label>Points positifs</label><textarea data-ind-field="positives" data-learner="' + esc(learnerName) + '" data-id="' + esc(sel.id) + '" style="margin-bottom:0;min-height:66px;">' + esc(lnObj.positives || "") + '</textarea></div>' +
-              '<div><label>Points à reprendre</label><textarea data-ind-field="improvements" data-learner="' + esc(learnerName) + '" data-id="' + esc(sel.id) + '" style="margin-bottom:0;min-height:66px;">' + esc(lnObj.improvements || "") + '</textarea></div>' +
-              '</div></div>';
+              '<div><label class="ind-lbl-pos">Points positifs</label><textarea data-ind-field="positives" data-learner="' + esc(learnerName) + '" data-id="' + esc(sel.id) + '" placeholder="Acquis validés pour ' + esc(learnerName) + '..." style="margin-bottom:9px;min-height:68px;">' + esc(lnObj.positives || "") + '</textarea></div>' +
+              '<div><label class="ind-lbl-imp">Points à reprendre</label><textarea data-ind-field="improvements" data-learner="' + esc(learnerName) + '" data-id="' + esc(sel.id) + '" placeholder="Axes de progression pour ' + esc(learnerName) + '..." style="margin-bottom:0;min-height:68px;">' + esc(lnObj.improvements || "") + '</textarea></div>' +
+              '</div>';
           });
           annotationsHtml += '</div>';
         } else {
@@ -416,7 +453,7 @@
             html += '<div class="hist-detail-grid">';
             if (h.actions) html += '<div class="recap-block" style="margin:0;grid-column:1 / -1;"><div class="recap-label">Actions & Tops Chronos</div><div class="recap-text">' + esc(h.actions) + '</div></div>';
             if (h.observations) html += '<div class="recap-block" style="margin:0;grid-column:1 / -1;"><div class="recap-label">Observations</div><div class="recap-text">' + esc(h.observations) + '</div></div>';
-            if (indHistText) html += '<div class="recap-block" style="margin:0;grid-column:1 / -1;"><div class="recap-label" style="color:#93C5FD;">Annotations individuelles par apprenant</div><div class="recap-text">' + esc(indHistText) + '</div></div>';
+            if (indHistText) html += '<div style="grid-column:1 / -1;">' + renderRecapIndividualHtml(h.learners, h.learnerNotes, h) + '</div>';
             if (h.positives) html += '<div class="recap-block" style="margin:0;"><div class="recap-label" style="color:#4ADE80;">Points positifs</div><div class="recap-text">' + esc(h.positives) + '</div></div>';
             if (h.improvements) html += '<div class="recap-block" style="margin:0;"><div class="recap-label" style="color:#FCA5A5;">Points à reprendre</div><div class="recap-text">' + esc(h.improvements) + '</div></div>';
             html += '</div>';
@@ -540,16 +577,16 @@
         var mes = state.activeMesList.find(function (m) { return m.id === mesId; }); if (!mes) return;
         var dur = fmt(elapsedMs(mes));
         var isTeam = Array.isArray(mes.learners) && mes.learners.length > 1;
-        var indText = formatLearnerNotesText(mes.learners, mes.learnerNotes);
         var pointsBlock = isTeam
-          ? '<div class="recap-block"><div class="recap-label" style="color:#93C5FD;">Annotations individuelles par apprenant</div><div class="recap-text">' + (indText ? esc(indText) : '<span class="muted">Aucune annotation individuelle.</span>') + '</div></div>'
+          ? renderRecapIndividualHtml(mes.learners, mes.learnerNotes, mes)
           : '<div class="grid-2"><div class="recap-block"><div class="recap-label" style="color:#4ADE80;">Points positifs</div><div class="recap-text">' + (mes.positives && mes.positives.trim() ? esc(mes.positives.trim()) : '<span class="muted">—</span>') + '</div></div><div class="recap-block"><div class="recap-label" style="color:#FCA5A5;">Points à reprendre</div><div class="recap-text">' + (mes.improvements && mes.improvements.trim() ? esc(mes.improvements.trim()) : '<span class="muted">—</span>') + '</div></div></div>';
-        openModal("Récapitulatif de débriefing — Clôture MES",
-          '<div style="margin-bottom:12px;"><span class="sector-pill">' + esc(mes.format || "MES") + '</span> <strong style="font-size:15.5px;">' + esc(mes.scenarioTitle) + '</strong><div class="muted" style="margin-top:4px;">Apprenant(s) : <strong>' + esc((mes.learners || []).join(", ") || "Non attribué") + '</strong> • Durée : <strong>' + esc(dur) + '</strong></div></div>' +
-          '<div class="recap-block"><div class="recap-label">Actions réalisées & Tops Chronos</div><div class="recap-text">' + (mes.actions && mes.actions.trim() ? esc(mes.actions.trim()) : '<span class="muted">Aucun top chrono relevé.</span>') + '</div></div>' +
+        openModal("Récapitulatif & Débriefing de la MES",
+          '<div style="margin-bottom:12px;"><span class="sector-pill">' + esc(mes.format || "MES") + '</span> <strong style="font-size:15.5px;">' + esc(mes.scenarioTitle) + '</strong><div class="muted" style="margin-top:4px;">Apprenant(s) : <strong>' + esc((mes.learners || []).join(", ") || "Non attribué") + '</strong> • Durée totale : <strong>' + esc(dur) + '</strong></div></div>' +
+          '<div class="recap-block"><div class="recap-label">Contexte du scénario</div><div class="recap-text">' + (mes.scenarioContext && mes.scenarioContext.trim() ? esc(mes.scenarioContext.trim()) : '<span class="muted">—</span>') + '</div></div>' +
+          '<div class="recap-block"><div class="recap-label">Tops Chronos & Actions réalisées</div><div class="recap-text">' + (mes.actions && mes.actions.trim() ? esc(mes.actions.trim()) : '<span class="muted">Aucun top chrono relevé.</span>') + '</div></div>' +
           '<div class="recap-block"><div class="recap-label">Observations du formateur</div><div class="recap-text">' + (mes.observations && mes.observations.trim() ? esc(mes.observations.trim()) : '<span class="muted">Aucune observation.</span>') + '</div></div>' +
           pointsBlock +
-          '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;padding-top:12px;border-top:1px solid var(--border);"><button type="button" class="btn btn-success" style="flex:1;min-width:140px;" data-act="confirm-archive-mes" data-id="' + esc(mes.id) + '">Archiver dans l’historique</button><button type="button" class="btn btn-danger" style="flex:1;min-width:140px;" data-act="confirm-delete-mes" data-id="' + esc(mes.id) + '">Supprimer la MES</button></div>' +
+          '<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;padding-top:12px;border-top:1px solid var(--border);"><button type="button" class="btn btn-success" style="flex:1;min-width:140px;" data-act="confirm-archive-mes" data-id="' + esc(mes.id) + '">Archiver dans l’historique</button><button type="button" class="btn btn-danger" style="flex:1;min-width:140px;" data-act="confirm-delete-mes" data-id="' + esc(mes.id) + '">Supprimer</button></div>' +
           '<div style="text-align:center;margin-top:8px;"><button type="button" class="btn btn-sm btn-ghost" data-act="close-modal">Revenir à la conduite</button></div>');
       }
       function showPdfExportModal() {
