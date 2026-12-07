@@ -8,8 +8,8 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Conduite Secourisme" />
   <title>Conduite de formation secourisme</title>
-  <link id="dynamic-favicon" rel="icon" type="image/png" />
-  <link id="dynamic-apple-icon" rel="apple-touch-icon" />
+  <link id="dynamic-favicon" rel="icon" type="image/png" href="./logo_conduite_MES_sec.png" />
+  <link id="dynamic-apple-icon" rel="apple-touch-icon" href="./logo_conduite_MES_sec.png" />
   <link id="dynamic-manifest" rel="manifest" />
   <style>
     :root {
@@ -50,8 +50,8 @@
     }
     .header-inner { max-width: 1040px; margin: 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
     .brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
-    .app-emblem { width: 46px; height: 46px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
-    .app-emblem svg { width: 100%; height: 100%; display: block; }
+    .app-emblem { width: 46px; height: 46px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; border-radius: 11px; }
+    .app-emblem svg, .app-emblem img { width: 100%; height: 100%; object-fit: cover; display: block; }
     .brand-kicker { font-size: 10.5px; font-weight: 800; letter-spacing: 0.08em; color: var(--gold); text-transform: uppercase; }
     .brand-title { font-size: 16.5px; font-weight: 800; color: #FFFFFF; line-height: 1.2; }
     .brand-sub { font-size: 12px; color: #CBD5E1; margin-top: 2px; }
@@ -156,6 +156,7 @@
       "use strict";
       var STORAGE_KEY = "conduite_formation_secourisme_v2";
       var APP_ICON_SVG = "<svg viewBox=\"0 0 120 120\" xmlns=\"http://www.w3.org/2000/svg\" aria-label=\"Ic\u00f4ne Conduite de formation secourisme\"><defs><linearGradient id=\"bgGrad\" x1=\"0%\" y1=\"0%\" x2=\"100%\" y2=\"100%\"><stop offset=\"0%\" stop-color=\"#1E3A8A\"/><stop offset=\"100%\" stop-color=\"#0B1E3D\"/></linearGradient></defs><rect x=\"4\" y=\"4\" width=\"112\" height=\"112\" rx=\"28\" fill=\"url(#bgGrad)\" stroke=\"#3B82F6\" stroke-width=\"3\"/><circle cx=\"60\" cy=\"60\" r=\"38\" fill=\"none\" stroke=\"rgba(234,179,8,0.35)\" stroke-width=\"2.5\" stroke-dasharray=\"6 4\"/><path d=\"M51 34 H69 V51 H86 V69 H69 V86 H51 V69 H34 V51 H51 Z\" fill=\"#22C55E\"/><circle cx=\"90\" cy=\"30\" r=\"8\" fill=\"#EAB308\"/></svg>";
+      var APP_LOGO_SRC = "./logo_conduite_MES_sec.png";
       var COURSE_TYPES = ["PSC", "PSE", "STGN1", "SST"];
       function defaultState() {
         return {
@@ -164,7 +165,7 @@
           paramSearchQuery: "",
           session: { courseType: "PSC", teamSize: 1, learners: [], balanceRemainder: true, draftGroups: [], targetAlertMode: "flash" },
           scenarios: [{"id": "sc1", "title": "Exemple : Arrêt cardio-respiratoire sur voie publique", "course": "PSC", "targetMinutes": 6, "context": "Victime inconsciente qui ne respire pas devant un commerce. Témoin présent et DAE à proximité.", "equipment": "Mannequin RCP adulte, DAE de formation, gants à usage unique, téléphone factice.", "roleplayNotes": "Victime : allongée, ne répond pas et ne respire pas. Témoin : paniqué au début, peut appeler les secours et aller chercher le DAE sur consigne.", "stepIds": ["ks1", "ks2", "ks3", "ks5", "ks6", "ks8"]}, {"id": "sc2", "title": "Exemple : Hémorragie externe avec pose de garrot en binôme", "course": "PSE", "targetMinutes": 8, "context": "Blessure profonde avec saignement artériel actif sur un membre inférieur. Mise en sécurité, compression puis garrot.", "equipment": "Plastron hémorragie, garrot tourniquet, pansement compressif, gants, couverture.", "roleplayNotes": "Victime : consciente, anxieuse, signale une douleur vive et un saignement important. Témoin : à proximité, aide à sécuriser ou alerter.", "stepIds": ["ks1", "ks2", "ks3", "ks4", "ks8"]}],
-          keySteps: [{"id": "ks1", "label": "Sécurisation zone"}, {"id": "ks2", "label": "Bilan conscience / respi"}, {"id": "ks3", "label": "Alerte passée"}, {"id": "ks4", "label": "Garrot / Compression"}, {"id": "ks5", "label": "Début RCP"}, {"id": "ks6", "label": "Pose DAE"}, {"id": "ks7", "label": "Mise en PLS"}, {"id": "ks8", "label": "Surveillance & couverture"}],
+          keySteps: [{"id": "ks1", "label": "Sécurisation zone"}, {"id": "ks2", "label": "Bilan conscience / respi"}, {"id": "ks3", "label": "Alerte passée"}, {"id": "ks4", "label": "Garrot / Compression"}, {"id": "ks5", "label": "Début RCP"}, {"id": "ks6", "label": "Pose DAE / Choc"}, {"id": "ks7", "label": "Mise en PLS"}, {"id": "ks8", "label": "Surveillance & couverture"}],
           activeMesList: [],
           selectedMesId: null,
           mesHistory: []
@@ -396,26 +397,31 @@
       }, 250);
       function setupManifest() {
         try {
-          var blob = new Blob([APP_ICON_SVG], { type: "image/svg+xml;charset=utf-8" });
-          var u = URL.createObjectURL(blob);
-          var img = new Image();
-          img.onload = function () {
-            var c = document.createElement("canvas"); c.width = 512; c.height = 512;
-            c.getContext("2d").drawImage(img, 0, 0, 512, 512);
-            var png = c.toDataURL("image/png"); URL.revokeObjectURL(u);
-            var fav = document.getElementById("dynamic-favicon"); var appIcon = document.getElementById("dynamic-apple-icon");
-            if (fav) fav.href = png; if (appIcon) appIcon.href = png;
-            var man = { name: "Conduite de formation secourisme", short_name: "Conduite Secourisme", start_url: "./", display: "standalone", background_color: "#090D16", theme_color: "#0B1E3D", icons: [{ src: png, sizes: "192x192", type: "image/png" }, { src: png, sizes: "512x512", type: "image/png" }] };
-            var mBlob = new Blob([JSON.stringify(man)], { type: "application/manifest+json" });
-            var mEl = document.getElementById("dynamic-manifest"); if (mEl) mEl.href = URL.createObjectURL(mBlob);
+          var fav = document.getElementById("dynamic-favicon");
+          var appIcon = document.getElementById("dynamic-apple-icon");
+          if (fav) fav.href = APP_LOGO_SRC;
+          if (appIcon) appIcon.href = APP_LOGO_SRC;
+          var man = {
+            name: "Conduite de formation secourisme",
+            short_name: "Conduite Secourisme",
+            start_url: "./",
+            display: "standalone",
+            background_color: "#090D16",
+            theme_color: "#0B1E3D",
+            icons: [
+              { src: APP_LOGO_SRC, sizes: "192x192", type: "image/png" },
+              { src: APP_LOGO_SRC, sizes: "512x512", type: "image/png" }
+            ]
           };
-          img.src = u;
+          var mBlob = new Blob([JSON.stringify(man)], { type: "application/manifest+json" });
+          var mEl = document.getElementById("dynamic-manifest");
+          if (mEl) mEl.href = URL.createObjectURL(mBlob);
         } catch (e) {}
       }
       function render() {
         var root = document.getElementById("app-root"); if (!root) return;
         var actCount = state.activeMesList.length, histCount = state.mesHistory.length;
-        var html = '<header class="app-header"><div class="header-inner"><div class="brand"><div class="app-emblem">' + APP_ICON_SVG + '</div><div><div class="brand-kicker">Aide au formateur • Secourisme</div><div class="brand-title">Conduite de formation secourisme</div><div class="brand-sub">Équipes, mises en situation, Top Chrono & débriefing</div></div></div></div></header>' +
+        var html = '<header class="app-header"><div class="header-inner"><div class="brand"><div class="app-emblem"><img src="./logo_conduite_MES_sec.png" alt="Logo Conduite de formation secourisme" /></div><div><div class="brand-kicker">Aide au formateur • Secourisme</div><div class="brand-title">Conduite de formation secourisme</div><div class="brand-sub">Équipes, mises en situation, Top Chrono & débriefing</div></div></div></div></header>' +
           '<nav class="desktop-nav"><div class="desktop-nav-inner">' +
           renderNavBtn("session", "Session & Équipes", "") +
           renderNavBtn("conduite", "Conduite MES", actCount ? '<span class="inline-pill">' + actCount + '</span>' : "") +
